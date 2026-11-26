@@ -513,3 +513,129 @@ def test_record_cmd_matches_main(tmp_path, capsys):
         assert not (tmp_path / "a" / "state.json").exists()
     finally:
         M.set_lang(before)
+
+
+# ---- 任意の言語（配らない言語）の書き出し: --optional ----
+# 合成の辞書で確かめる（inm.py が無い環境でも通る。本物の文面は使わない）
+
+def test_optional_keeps_only_native_keys():
+    """ネイティブ版が使うキーだけを名前順に残す（設定メニュー・Claude 向けの文は持っていかない）"""
+    body, warns = ex.build_optional_messages(
+        {"MENU_TITLE": "め", "APP_PHASE": {"free": "ひ"}, "PHASE_FREE_CTX": "c", "APP_BTN_KITAKU": "た"})
+    assert body == {"APP_BTN_KITAKU": "た", "APP_PHASE": {"free": "ひ"}}
+    assert list(body) == ["APP_BTN_KITAKU", "APP_PHASE"]
+    assert warns == []
+
+
+def test_optional_warns_keys_native_will_skip():
+    """ネイティブ版が重ねないキー（知らない名前の {name}・形が違う・表の中のキーが標準語に無い）は書き出すが、警告する"""
+    body, warns = ex.build_optional_messages(
+        {"APP_NEXT_SHIFT": "次 {dya}", "APP_BTN_KITAKU": {"a": "b"}, "APP_PHASE": {"nai": "x"}})
+    assert set(body) == {"APP_NEXT_SHIFT", "APP_BTN_KITAKU", "APP_PHASE"}
+    assert len(warns) == 3
+    for key in ("APP_NEXT_SHIFT", "APP_BTN_KITAKU", "APP_PHASE.nai"):
+        assert sum(key in line for line in warns) == 1, (key, warns)
+
+
+def test_optional_warns_key_missing_in_ja_and_placeholder_in_map():
+    """標準語の書き出しに無いキー、表の中の文の知らない {name} も警告する。標準語と同じ名前・少ない名前は警告しない"""
+    body, warns = ex.build_optional_messages(
+        {"APP_ZZ_NAI": "x", "APP_PHASE": {"free": "ひま {nai}", "hard": "は"}, "APP_NEXT_SHIFT": "次", "APP_NO_SHIFT": "{{}}"})
+    assert set(body) == {"APP_ZZ_NAI", "APP_PHASE", "APP_NEXT_SHIFT", "APP_NO_SHIFT"}
+    assert len(warns) == 2
+    assert any("APP_ZZ_NAI" in line for line in warns) and any("APP_PHASE.free" in line for line in warns)
+
+
+@pytest.mark.parametrize("words", [{"APP_NEXT_SHIFT": "次 {x:02d}"}, {"APP_NEXT_SHIFT": "次 {"}, {"APP_PHASE": {"free": "{0}"}},
+                                   {"APP_NEXT_SHIFT": ("次",)}, {"APP_PHASE": {1: "x"}}])
+def test_optional_rejects_bad_template(words):
+    """文の決まりは build_messages と同じ（書式指定・位置引数・閉じていない波かっこ・文字列でない値は断る）"""
+    with pytest.raises(ValueError):
+        ex.build_optional_messages(words)
+
+
+def test_optional_words_rejects_unknown_or_missing(monkeypatch):
+    """配る言語・知らない名前・ファイルが手元に無い任意の言語は断る"""
+    for name in ("ja", "ja_kansai", "xx", "../inm", ""):
+        with pytest.raises(ValueError):
+            ex.optional_words(name)
+    if "inm" in M.LANGS:   # 手元に inm.py がある環境
+        words = ex.optional_words("inm")
+        assert isinstance(words, dict) and all(k.isupper() for k in words)
+    else:
+        with pytest.raises(ValueError):
+            ex.optional_words("inm")
+    monkeypatch.setattr(M, "OPTIONAL_LANGS", ("zz",))   # 任意の言語だがファイルが無い
+    with pytest.raises(ValueError, match="zz"):
+        ex.optional_words("zz")
+
+
+def test_optional_words_reads_only_the_language_file(tmp_path, monkeypatch):
+    """言語ファイルが定義しているキーだけを返す（標準語の文を混ぜない。足りないキーはネイティブ版が標準語で出す）"""
+    # 合成の言語ファイルは一時フォルダに置き、パッケージの探す場所に足す（リポジトリの中に書かない）
+    (tmp_path / "zz_test_only.py").write_text('APP_BTN_KITAKU = "ただいま"\n_private = 1\nlower = "x"\n', encoding="utf-8")
+    monkeypatch.setattr(M, "__path__", [*M.__path__, str(tmp_path)])
+    monkeypatch.setattr(M, "OPTIONAL_LANGS", ("zz_test_only",))
+    try:
+        assert ex.optional_words("zz_test_only") == {"APP_BTN_KITAKU": "ただいま"}
+    finally:
+        sys.modules.pop("shiftlock.i18n.zz_test_only", None)
+        if hasattr(M, "zz_test_only"):
+            delattr(M, "zz_test_only")
+
+
+def test_main_optional_writes_file(tmp_path, monkeypatch, capsys):
+    """--optional <lang> --out <フォルダ> は messages.<lang>.json を置く（LF・インデント 1・一時ファイルを残さない・置き換える）"""
+    before = M.LANG
+    monkeypatch.setattr(ex, "optional_words", lambda lang: {"APP_BTN_KITAKU": "ただいま", "MENU_TITLE": "め"})
+    assert ex.main(["--optional", "inm", "--out", str(tmp_path)]) == 0
+    target = tmp_path / "messages.inm.json"
+    assert target.read_bytes() == ex.render({"APP_BTN_KITAKU": "ただいま"}).encode("utf-8")
+    assert b"\r" not in target.read_bytes()
+    assert [p.name for p in tmp_path.iterdir()] == ["messages.inm.json"]
+    io = capsys.readouterr()
+    assert "messages.inm.json" in io.out and io.err == ""
+    assert M.LANG == before
+
+    monkeypatch.setattr(ex, "optional_words", lambda lang: {"APP_BTN_KITAKU": "おかえり {nai}"})
+    assert ex.main(["--optional", "inm", "--out", str(tmp_path)]) == 0
+    assert json.loads(target.read_text(encoding="utf-8")) == {"APP_BTN_KITAKU": "おかえり {nai}"}
+    assert [p.name for p in tmp_path.iterdir()] == ["messages.inm.json"]
+    assert "APP_BTN_KITAKU" in capsys.readouterr().err   # 警告は標準エラーに
+
+
+def test_main_optional_refuses_repo_and_needs_out(tmp_path, monkeypatch, capsys):
+    """リポジトリの中・無いフォルダには書かない（1）。--optional と --out は組、--check とは一緒に使えない（2）"""
+    monkeypatch.setattr(ex, "optional_words", lambda lang: {"APP_BTN_KITAKU": "ただいま"})
+    for inside in (ex.SHARED, ex.REPO, ex.REPO / "pc" / ".." / "native" / "shared"):
+        assert ex.main(["--optional", "inm", "--out", str(inside)]) == 1
+        assert capsys.readouterr().err
+    assert not (ex.SHARED / "messages.inm.json").exists() and not (ex.REPO / "messages.inm.json").exists()
+    assert ex.main(["--optional", "inm", "--out", str(tmp_path / "nai")]) == 1
+    assert not (tmp_path / "nai").exists()
+    for argv in (["--optional", "inm"], ["--out", str(tmp_path)], ["--check", "--optional", "inm", "--out", str(tmp_path)]):
+        with pytest.raises(SystemExit) as e:
+            ex.main(argv)
+        assert e.value.code == 2
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_main_optional_missing_file_is_1(tmp_path, monkeypatch, capsys):
+    """言語ファイルが無い・文の形が悪いときは 1 で、理由を標準エラーに出す。何も書かない"""
+    def missing(lang):
+        raise ValueError(f"{lang}.py が無い")
+    monkeypatch.setattr(ex, "optional_words", missing)
+    assert ex.main(["--optional", "inm", "--out", str(tmp_path)]) == 1
+    assert "inm.py が無い" in capsys.readouterr().err
+    monkeypatch.setattr(ex, "optional_words", lambda lang: {"APP_NEXT_SHIFT": "次 {x:02d}"})
+    assert ex.main(["--optional", "inm", "--out", str(tmp_path)]) == 1
+    assert "APP_NEXT_SHIFT" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_default_outputs_do_not_include_optional():
+    """引数なし・--check が扱う生成物に任意の言語は入らない（配らない）"""
+    names = {p.name for p in ex.outputs()}
+    assert "messages.ja.json" in names and "messages.ja_kansai.json" in names
+    assert not any(n.startswith("messages.") and n not in ("messages.ja.json", "messages.ja_kansai.json") for n in names)
+    assert "messages.inm.json" in (ex.REPO / ".gitignore").read_text(encoding="utf-8").split()
