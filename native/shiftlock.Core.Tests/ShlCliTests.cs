@@ -72,6 +72,22 @@ public sealed class ShlCliTests : IDisposable
     }
 
     [Fact]
+    public void Help_UsesOptionalMessagesFromConfigDir()
+    {
+        // 配らない言語の文面は，読んだ shifts.json と同じフォルダから取る（SHIFTLOCK_DIR のフォルダではなく）
+        var path = Config("""{"lang": "zz"}""", "a");
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(path)!, "messages.zz.json"), """{"CLI_HELP":"へるぷ"}""");
+        var other = Config("""{"lang": "zz"}""", "b");
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(other)!, "messages.zz.json"), """{"CLI_HELP":"べつ"}""");
+
+        Assert.Equal("へるぷ\n", Run(["help", "--config", path], envDir: Path.GetDirectoryName(other)).Out);
+        Assert.Equal("べつ\n", Run(["help"], envDir: Path.GetDirectoryName(other)).Out);
+        // 相対パスの --config でも同じフォルダを見る
+        var rel = Path.GetRelativePath(Directory.GetCurrentDirectory(), path);
+        Assert.Equal("へるぷ\n", Run(["help", "--config", rel]).Out);
+    }
+
+    [Fact]
     public void Help_ConfigOptionWinsOverEnv()
     {
         var kansai = Config("""{"lang": "ja_kansai"}""", "a");

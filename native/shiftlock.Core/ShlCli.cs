@@ -72,7 +72,7 @@ public static class ShlCli
             return 0;
         }
 
-        var m = Messages.Load(ReadLang(configPath));
+        var m = Messages.Load(ReadLang(configPath), Path.GetDirectoryName(Path.GetFullPath(configPath)));
         if (parsed.BadOption is not null)
         {
             io.Stderr.Write(m.Format("SHL_UNKNOWN", ("cmd", parsed.BadOption)) + "\n");

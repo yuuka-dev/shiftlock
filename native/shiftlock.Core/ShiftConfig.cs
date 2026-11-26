@@ -219,7 +219,7 @@ public sealed partial class ShiftConfig
         }
 
         // ここから先のエラーの文は設定の言語で出す（Python 版と同じ順: 言語 → 時刻 → 曜日 → 辞書 → sources）
-        var msg = Messages.Load(JsonX.Str(raw["lang"]));
+        var msg = Messages.Load(JsonX.Str(raw["lang"]), Path.GetDirectoryName(full));
         var cfg = new ShiftConfig(Path.GetDirectoryName(full) ?? ".", msg);
 
         cfg.StartTarget = cfg.StrictTime(raw, "start_target", cfg.StartTarget);
