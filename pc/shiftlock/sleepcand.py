@@ -9,12 +9,13 @@ import math
 import re
 from datetime import datetime, timedelta, date as Date
 
+from . import i18n as M
 from .config import DEFAULTS
 from .confirm import away_intervals, shift_states
 from .plan import no_sleep_intervals, plans
-from .sleeplog import SLEEP_PAIR_MAX_HOURS, sleep_marks, sleep_sessions
+from .sleeplog import _append, SLEEP_PAIR_MAX_HOURS, sleep_marks, sleep_sessions
 from .store import first_log_date, log_read, Store
-from .timeutil import _subtract
+from .timeutil import fmt, fmt_d, fmt_dur, _subtract
 from .usage import game_idle_limit, _gaps_from_ticks
 
 
@@ -155,3 +156,73 @@ def sleep_candidates(cfg: dict, store: Store, now: datetime) -> list[dict]:
         out.append({"start": start, "end": end, "piece_start": s, "piece_end": e,
                     "too_long": end - start > timedelta(hours=SLEEP_PAIR_MAX_HOURS)})
     return sorted(out, key=lambda c: (c["end"], c["start"]), reverse=True)
+
+
+def _stamp(t: datetime) -> str:
+    return t.isoformat(timespec="minutes")
+
+
+def _answer(store: Store, now: datetime, word: str, piece: tuple[datetime, datetime], via: str) -> None:
+    """答えの行（events.log の sleep_cand）。行の時刻は答えた時刻、乗務日は -、メモは『語 <開始>/<終わり> <出所>』"""
+    store.log_event("-", "sleep_cand", now, f"{word} {_stamp(piece[0])}/{_stamp(piece[1])} {via}")
+
+
+def _span(s: datetime, e: datetime) -> tuple[str, str]:
+    """返事に出す範囲の (開始, 終わり)。終わりは時刻だけ（24 時間以上あるときは日付も付ける。同じ時刻が並ぶと区別が付かない）"""
+    return fmt_d(s), (fmt(e) if e - s < timedelta(hours=24) else fmt_d(e))
+
+
+def accept_candidate(cfg: dict, store: Store, now: datetime, piece: tuple[datetime, datetime],
+                     start: datetime, end: datetime, via: str = "app") -> tuple[bool, str, list[tuple[datetime, str]]]:
+    """睡眠にする。piece = 一覧が返したかけら（piece_start, piece_end）、start・end = 記録する時刻（かけらの中で直せる）。
+    返り値 (成否, 返事の文, 足した記録の列 [(時刻, 'neru'｜'okita')]。既にあって足さなかった分は入れない＝取り消しの相手)。
+
+    断るとき（何も書かない）: かけらが今の候補に無い（二度押し・古い画面）／時刻がかけらの外・逆／まだ来ていない／24 時間を超える。
+    書くのは events.log だけ: neru・okita の `late <出所>`（record_sleep と同じ形）と、答えの印 sleep_cand の `yes`。
+    乗務の状態・ロック・強制モードには触らない。"""
+    start, end = _floor(start), _floor(end)
+    if piece not in candidate_pieces(cfg, store, now):
+        return False, M.SLEEPCAND_STALE, []
+    if not (piece[0] <= start < end <= piece[1]):
+        a, b = _span(*piece)
+        return False, M.SLEEPCAND_BAD_RANGE.format(start=a, end=b), []
+    if end > now:
+        return False, M.SLEEPCAND_FUTURE, []
+    if end - start > timedelta(hours=SLEEP_PAIR_MAX_HOURS):
+        return False, M.SLEEPCAND_TOO_LONG.format(hours=SLEEP_PAIR_MAX_HOURS), []
+    have = set(sleep_marks(cfg, store))
+    added = [(t, k) for t, k in ((start, "neru"), (end, "okita")) if (t, k) not in have]
+    for t, k in added:
+        _append(store, t, k, f"late {via}")
+    _answer(store, now, "yes", piece, via)
+    pair = next((x for x in sleep_sessions(sleep_marks(cfg, store)) if x["neru"] == start and x["okita"]), None)
+    if pair is None:   # 前後の記録（言い直し・重複の決まり）で、足した時刻どおりの組にならなかった
+        return True, M.SLEEPCAND_RECORDED_SINGLE.format(start=fmt_d(start), end=fmt(end)), added
+    a, b = _span(pair["neru"], pair["okita"])
+    return True, M.SLEEPCAND_RECORDED.format(start=a, end=b, dur=fmt_dur(pair["okita"] - pair["neru"])), added
+
+
+def dismiss_candidate(cfg: dict, store: Store, now: datetime, piece: tuple[datetime, datetime],
+                      via: str = "app") -> tuple[bool, str]:
+    """ちがう（睡眠にしない）。答えの印 sleep_cand の `no` だけ書く。かけらが今の候補に無ければ断る。"""
+    if piece not in candidate_pieces(cfg, store, now):
+        return False, M.SLEEPCAND_STALE
+    _answer(store, now, "no", piece, via)
+    a, b = _span(*piece)
+    return True, M.SLEEPCAND_DISMISSED.format(start=a, end=b)
+
+
+def undo_candidate(cfg: dict, store: Store, now: datetime, piece: tuple[datetime, datetime],
+                   added: list[tuple[datetime, str]], via: str = "app") -> tuple[bool, str]:
+    """答えの取り消し（押し間違い用）。added = accept_candidate が返した「足した記録」（「ちがう」の取り消しなら空）。
+    added の記録だけを `clear <出所>` の行で消し（前からあった記録は消さない）、答えの印 sleep_cand の `undo` を書く。
+    かけらが答え済みでなければ断る（何も書かない）。"""
+    if piece not in answered_pieces(store):
+        return False, M.SLEEPCAND_UNDO_NONE
+    have = set(sleep_marks(cfg, store))
+    for t, k in added:
+        if k in ("neru", "okita") and (t, k) in have:
+            _append(store, t, k, f"clear {via}")
+    _answer(store, now, "undo", piece, via)
+    a, b = _span(*piece)
+    return True, M.SLEEPCAND_UNDONE.format(start=a, end=b)

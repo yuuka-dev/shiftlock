@@ -284,3 +284,144 @@ def test_empty_folder_has_no_candidates():
     assert sl.sleep_candidates(cfg, store, dt(NOW)) == []
     assert sl.answered_pieces(store) == []
     assert not (cp.parent / "state.json").exists() and not (cp.parent / "events.log").exists()
+
+
+# ---------------------------------------------------------------- 答える（睡眠にする・ちがう・取り消す）
+
+PIECE = (dt("2026-11-30 23:20"), dt("2026-12-01 07:10"))
+
+
+def _setup():
+    cp, cfg = free_env(); store = sl.Store(cp); _overnight(store)
+    return cp, cfg, store
+
+
+def test_accept_writes_neru_okita_and_answer():
+    cp, cfg, store = _setup()
+    ok, text, added = sl.accept_candidate(cfg, store, dt(NOW), PIECE, *PIECE)
+    assert ok and added == [(PIECE[0], "neru"), (PIECE[1], "okita")]
+    assert text == M.SLEEPCAND_RECORDED.format(start="11/30 23:20", end="07:10", dur=sl.fmt_dur(timedelta(hours=7, minutes=50)))
+    assert _events(cp) == [["2026-11-30T23:20", "-", "neru", "late app"], ["2026-12-01T07:10", "-", "okita", "late app"],
+                           ["2026-12-01T07:30", "-", "sleep_cand", "yes 2026-11-30T23:20/2026-12-01T07:10 app"]]
+    assert sl.sleep_sessions(sl.sleep_marks(cfg, store)) == [{"neru": PIECE[0], "okita": PIECE[1]}]
+    assert sl.sleep_candidates(cfg, store, dt(NOW)) == []
+    assert _st(cp) == {}                                           # 乗務の状態（state.json の shifts）は触らない
+
+
+def test_accept_with_existing_lone_neru_adds_only_okita():
+    cp, cfg, store = _setup()
+    store.log_event("-", "neru", dt("2026-11-30 23:30"), "free-day")
+    ok, _, added = sl.accept_candidate(cfg, store, dt(NOW), PIECE, dt("2026-11-30 23:30"), PIECE[1])
+    assert ok and added == [(PIECE[1], "okita")]
+
+
+def test_accept_edited_times_leave_no_remnant():
+    cp, cfg, store = _setup()
+    ok, text, _ = sl.accept_candidate(cfg, store, dt(NOW), PIECE, dt("2026-12-01 02:00"), dt("2026-12-01 07:00"))
+    assert ok and text == M.SLEEPCAND_RECORDED.format(start="12/01 02:00", end="07:00", dur=sl.fmt_dur(timedelta(hours=5)))
+    assert sl.sleep_candidates(cfg, store, dt(NOW)) == []          # 23:20〜02:00 の残りを再び出さない
+
+
+def test_accept_reports_when_marks_do_not_pair_as_shown():
+    """後ろに『ねる』の記録（2 時間以内）があると、言い直しの決まりで後のほうが採られ、足した寝た時刻は組にならない
+    → 組にならなかったと正直に返す"""
+    cp, cfg, store = _setup()
+    store.log_event("-", "neru", dt("2026-12-01 00:30"), "free-day")        # かけらの中の「寝た時刻だけ」
+    ok, text, added = sl.accept_candidate(cfg, store, dt(NOW), PIECE, PIECE[0], PIECE[1])   # 画面の既定（00:30〜）を 23:20 に直した
+    assert ok and added == [(PIECE[0], "neru"), (PIECE[1], "okita")]
+    assert text == M.SLEEPCAND_RECORDED_SINGLE.format(start="11/30 23:20", end="07:10")
+
+
+def test_accept_refusals_write_nothing():
+    cp, cfg, store = _setup()
+    rng = M.SLEEPCAND_BAD_RANGE.format(start="11/30 23:20", end="07:10")
+    cases = [((PIECE[0], PIECE[1] + timedelta(minutes=1)), PIECE[0], PIECE[1], M.SLEEPCAND_STALE),
+             (PIECE, PIECE[0] - timedelta(minutes=1), PIECE[1], rng),       # 範囲の外
+             (PIECE, PIECE[0], PIECE[1] + timedelta(minutes=1), rng),
+             (PIECE, PIECE[1], PIECE[0], rng),                              # 開始が終わりより後
+             (PIECE, PIECE[0], PIECE[0], rng)]                              # 長さ 0
+    for piece, s, e, want in cases:
+        assert sl.accept_candidate(cfg, store, dt(NOW), piece, s, e) == (False, want, [])
+    assert _events(cp) == []
+
+
+def test_accept_too_long_needs_edit():
+    cp, cfg = free_env(); store = sl.Store(cp)
+    _tick(store, "2026-11-27 22:00", 0); _tick(store, "2026-11-30 22:02", 120)
+    piece = (dt("2026-11-27 22:00"), dt("2026-11-30 22:00")); now = dt("2026-11-30 23:00")
+    ok, text, _ = sl.accept_candidate(cfg, store, now, piece, *piece)
+    assert not ok and text == M.SLEEPCAND_TOO_LONG.format(hours=24) and _events(cp) == []
+    ok, _, _ = sl.accept_candidate(cfg, store, now, piece, dt("2026-11-29 23:00"), dt("2026-11-30 07:00"))
+    assert ok
+    assert sl.accept_candidate(cfg, store, now, piece, piece[0], piece[0] + timedelta(hours=24))[1] == M.SLEEPCAND_STALE
+
+
+def test_accept_exactly_max_hours_is_allowed():
+    cp, cfg = free_env(); store = sl.Store(cp)
+    _tick(store, "2026-11-27 22:00", 0); _tick(store, "2026-11-30 22:02", 120)
+    piece = (dt("2026-11-27 22:00"), dt("2026-11-30 22:00"))
+    assert sl.accept_candidate(cfg, store, dt("2026-11-30 23:00"), piece, piece[0], piece[0] + timedelta(hours=24))[0]
+
+
+def test_double_accept_is_refused():
+    cp, cfg, store = _setup()
+    assert sl.accept_candidate(cfg, store, dt(NOW), PIECE, *PIECE)[0]
+    n = len(_events(cp))
+    ok, text, added = sl.accept_candidate(cfg, store, dt(NOW), PIECE, *PIECE)
+    assert not ok and text == M.SLEEPCAND_STALE and added == [] and len(_events(cp)) == n
+
+
+def test_dismiss_then_undo_brings_it_back():
+    cp, cfg, store = _setup()
+    assert sl.dismiss_candidate(cfg, store, dt(NOW), PIECE) == (True, M.SLEEPCAND_DISMISSED.format(start="11/30 23:20", end="07:10"))
+    assert _events(cp) == [["2026-12-01T07:30", "-", "sleep_cand", "no 2026-11-30T23:20/2026-12-01T07:10 app"]]
+    assert sl.sleep_candidates(cfg, store, dt(NOW)) == []
+    assert sl.dismiss_candidate(cfg, store, dt(NOW), PIECE) == (False, M.SLEEPCAND_STALE)    # もう候補に無い
+    assert sl.undo_candidate(cfg, store, dt(NOW), PIECE, []) == (True, M.SLEEPCAND_UNDONE.format(start="11/30 23:20", end="07:10"))
+    assert _events(cp)[-1] == ["2026-12-01T07:30", "-", "sleep_cand", "undo 2026-11-30T23:20/2026-12-01T07:10 app"]
+    assert len(sl.sleep_candidates(cfg, store, dt(NOW))) == 1
+    n = len(_events(cp))
+    assert sl.undo_candidate(cfg, store, dt(NOW), PIECE, []) == (False, M.SLEEPCAND_UNDO_NONE)
+    assert len(_events(cp)) == n
+
+
+def test_undo_accept_clears_what_it_added():
+    cp, cfg, store = _setup()
+    _, _, added = sl.accept_candidate(cfg, store, dt(NOW), PIECE, *PIECE)
+    assert sl.undo_candidate(cfg, store, dt(NOW), PIECE, added)[0]
+    assert _events(cp)[3:] == [["2026-11-30T23:20", "-", "neru", "clear app"], ["2026-12-01T07:10", "-", "okita", "clear app"],
+                               ["2026-12-01T07:30", "-", "sleep_cand", "undo 2026-11-30T23:20/2026-12-01T07:10 app"]]
+    assert sl.sleep_marks(cfg, store) == []
+    assert sl.sleep_candidates(cfg, store, dt(NOW)) == [C("2026-11-30 23:20", "2026-12-01 07:10")]
+    assert sl.accept_candidate(cfg, store, dt(NOW), PIECE, *PIECE)[0]       # 取り消した後はもう一度答えられる
+
+
+def test_undo_accept_clears_only_what_it_added():
+    cp, cfg, store = _setup()
+    store.log_event("-", "neru", dt("2026-11-30 23:30"), "free-day")
+    _, _, added = sl.accept_candidate(cfg, store, dt(NOW), PIECE, dt("2026-11-30 23:30"), PIECE[1])
+    assert sl.undo_candidate(cfg, store, dt(NOW), PIECE, added)[0]
+    assert sl.sleep_marks(cfg, store) == [(dt("2026-11-30 23:30"), "neru")]  # 前からあった記録は残る
+
+
+def test_long_piece_shows_date_on_both_ends():
+    """24 時間以上のかけらは、終わりにも日付を付けて返事に出す（開始と同じ時刻だけが並ぶと区別が付かない）"""
+    cp, cfg = free_env(); store = sl.Store(cp)
+    _tick(store, "2026-11-27 22:00", 0); _tick(store, "2026-11-30 22:02", 120)
+    piece = (dt("2026-11-27 22:00"), dt("2026-11-30 22:00"))
+    assert sl.dismiss_candidate(cfg, store, dt("2026-11-30 23:00"), piece) == (
+        True, M.SLEEPCAND_DISMISSED.format(start="11/27 22:00", end="11/30 22:00"))
+
+
+def test_kansai_wording():
+    cp, cfg = free_env(lang="ja_kansai"); store = sl.Store(cp); _overnight(store)
+    assert sl.dismiss_candidate(cfg, store, dt(NOW), PIECE)[1] == "11/30 23:20〜07:10 は睡眠にせえへん、で覚えたで。"
+
+
+def test_existing_readers_ignore_sleep_cand_lines():
+    cp, cfg, store = _setup()
+    before = (sl.sleep_marks(cfg, store), sl.departures(store), sl.build_report(cfg, store, dt(NOW), days=7))
+    sl.dismiss_candidate(cfg, store, dt(NOW), PIECE)
+    sl.undo_candidate(cfg, store, dt(NOW), PIECE, [])
+    assert len(_events(cp)) == 2
+    assert (sl.sleep_marks(cfg, store), sl.departures(store), sl.build_report(cfg, store, dt(NOW), days=7)) == before

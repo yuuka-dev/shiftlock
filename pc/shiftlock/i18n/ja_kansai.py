@@ -6,7 +6,7 @@
 - プレースホルダは名前付き `{name}` だけ（位置引数 `{}` と書式指定 `{x:g}` は使わない。数や日付は呼ぶ側で文字列にしてから渡す）。
   文字どおりの `{` `}` は `{{` `}}`
 - `_USER` はユーザーに見せる文、`_CTX` は Claude に渡す文脈（additionalContext）
-- 接頭辞は領域（モジュール）ごと: PHASE_ AUTOWAKE_ PHONE_ SLEEP_ INTENT_ RECORDS_ CONFIRM_ ENFORCE_ NOTIFY_ DAYS_ CMD_ STATUS_
+- 接頭辞は領域（モジュール）ごと: PHASE_ AUTOWAKE_ PHONE_ SLEEP_ SLEEPCAND_ INTENT_ RECORDS_ CONFIRM_ ENFORCE_ NOTIFY_ DAYS_ CMD_ STATUS_
   HOOK_ TICK_ CONFIG_ CONSOLE_ MENU_ CAL_ REPORT_ CLI_ TIME_。複数の領域で同じ文は COMMON_ に 1 つ置いて、
   各領域の名前（RECORDS_SHUPPATSU_NO_PLAN = COMMON_NO_PLAN など）から参照する（片方だけ変えたくなったらそこで分ける）
 - `M.X` は使う場所で毎回引く。モジュール直下で `LABEL = M.INTENT_LABEL` のように束縛しない（import 時の言語で固定されて、
@@ -73,6 +73,18 @@ SLEEP_RECORDED = PREFIX + "{when} に{what}、で記録したで（レポート�
 SLEEP_PAIR = " {start}〜{end}（{dur}）の睡眠として数えるで。"
 SLEEP_CLEARED = PREFIX + "{when} に{what}、の記録を消したで。"
 SLEEP_CLEAR_NONE = PREFIX + "{when} に{what}、の記録は無いで。"
+
+# ================================================================ sleepcand（睡眠の候補への答え。画面だけが出すので PREFIX は付けない）
+
+SLEEPCAND_RECORDED = "{start}〜{end}（{dur}）を睡眠として記録したで。"
+SLEEPCAND_RECORDED_SINGLE = "{start} に寝た、{end} に起きた、で記録したで。前後の記録と重なって、ひと続きの睡眠にはならへんかった。"
+SLEEPCAND_BAD_RANGE = "時刻は {start}〜{end} の中で、寝た時刻を起きた時刻より前にしてな。"
+SLEEPCAND_TOO_LONG = "{hours} 時間を超える睡眠は記録でけへんで。時刻を直してな。"
+SLEEPCAND_FUTURE = "まだ来てへん時刻は記録でけへんで。"
+SLEEPCAND_STALE = "候補が変わったで。一覧を見直してな。"
+SLEEPCAND_DISMISSED = "{start}〜{end} は睡眠にせえへん、で覚えたで。"
+SLEEPCAND_UNDONE = "{start}〜{end} の答えを取り消したで。"
+SLEEPCAND_UNDO_NONE = "取り消す答えが無いで。"
 
 # ================================================================ intents（話し言葉・学習）
 
