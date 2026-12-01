@@ -154,3 +154,133 @@ def test_keep_holes_false_is_unchanged():
                  ("2026-12-01 07:00", 32400, 0), ("2026-12-01 07:05", 60, 0))
     assert sl._gaps_from_ticks(rows) == [(dt("2026-11-30 22:00"), dt("2026-11-30 22:10")),
                                          (dt("2026-11-30 22:00"), dt("2026-12-01 07:04"))]
+
+
+# ---------------------------------------------------------------- 候補の一覧
+
+NOW = "2026-12-01 07:30"
+
+
+def _overnight(store):                       # 23:20 が最後の入力 → 電源を切る → 07:10 に入力
+    for hm in ("23:10", "23:15", "23:20"):
+        _tick(store, f"2026-11-30 {hm}", 0)
+    _tick(store, "2026-12-01 07:12", 120)
+
+
+def C(s, e, ps=None, pe=None, long=False):
+    return {"start": dt(s), "end": dt(e), "piece_start": dt(ps or s), "piece_end": dt(pe or e), "too_long": long}
+
+
+def test_pc_off_overnight_is_a_candidate():
+    cp, cfg = free_env(); store = sl.Store(cp); _overnight(store)
+    assert sl.sleep_candidates(cfg, store, dt(NOW)) == [C("2026-11-30 23:20", "2026-12-01 07:10")]
+    assert sl.candidate_pieces(cfg, store, dt(NOW)) == [(dt("2026-11-30 23:20"), dt("2026-12-01 07:10"))]
+    assert _st(cp) == {}                                           # 乗務の状態（state.json の shifts）は触らない
+
+
+def test_lone_neru_inside_piece_moves_start():
+    cp, cfg = free_env(); store = sl.Store(cp); _overnight(store)
+    store.log_event("-", "neru", dt("2026-11-30 23:30"), "free-day")
+    assert sl.sleep_candidates(cfg, store, dt(NOW)) == [
+        C("2026-11-30 23:30", "2026-12-01 07:10", ps="2026-11-30 23:20")]
+
+
+def test_lone_okita_inside_piece_moves_end():
+    cp, cfg = free_env(); store = sl.Store(cp); _overnight(store)
+    store.log_event("-", "okita", dt("2026-12-01 06:40"), "free-day")
+    assert sl.sleep_candidates(cfg, store, dt(NOW)) == [
+        C("2026-11-30 23:20", "2026-12-01 06:40", pe="2026-12-01 07:10")]
+
+
+def test_lone_marks_outside_piece_are_ignored():
+    cp, cfg = free_env(); store = sl.Store(cp); _overnight(store)
+    store.log_event("-", "neru", dt("2026-11-30 23:00"), "free-day")    # かけらより前
+    assert sl.sleep_candidates(cfg, store, dt(NOW)) == [C("2026-11-30 23:20", "2026-12-01 07:10")]
+    cp, cfg = free_env(); store = sl.Store(cp); _overnight(store)
+    store.log_event("-", "okita", dt("2026-12-01 07:20"), "free-day")   # かけらより後
+    assert sl.sleep_candidates(cfg, store, dt(NOW)) == [C("2026-11-30 23:20", "2026-12-01 07:10")]
+    # 両方あれば 23:00〜07:20 の睡眠として組になり、候補はその中に入るので出ない
+    store.log_event("-", "neru", dt("2026-11-30 23:00"), "free-day")
+    assert sl.sleep_candidates(cfg, store, dt(NOW)) == []
+
+
+def test_paired_sleep_is_subtracted():
+    cp, cfg = free_env(); store = sl.Store(cp); _overnight(store)
+    store.log_event("-", "neru", dt("2026-11-30 23:30"), "free-day")
+    store.log_event("-", "okita", dt("2026-12-01 07:00"), "free-day")
+    assert sl.sleep_candidates(cfg, store, dt(NOW)) == []          # 残りは 10 分と 10 分
+
+
+def test_prompt_cuts_the_span():
+    cp, cfg = free_env(); store = sl.Store(cp)
+    _tick(store, "2026-11-30 13:00", 0); _tick(store, "2026-11-30 18:32", 120)
+    sl.log_append(store, "claude", dt("2026-11-30 15:30"), {"k": "p"})
+    assert sl.sleep_candidates(cfg, store, dt("2026-11-30 19:00")) == [
+        C("2026-11-30 15:31", "2026-11-30 18:30"), C("2026-11-30 13:00", "2026-11-30 15:30")]
+    # 14:00 のプロンプトなら 13:00〜14:00 は 2 時間未満で出ない
+    cp, cfg = free_env(); store = sl.Store(cp)
+    _tick(store, "2026-11-30 13:00", 0); _tick(store, "2026-11-30 18:32", 120)
+    sl.log_append(store, "claude", dt("2026-11-30 14:00"), {"k": "p"})
+    assert sl.sleep_candidates(cfg, store, dt("2026-11-30 19:00")) == [C("2026-11-30 14:01", "2026-11-30 18:30")]
+
+
+def test_shift_outing_is_not_a_candidate():
+    cp, cfg = env(no_sleep=[], work_weekdays=["thu"]); store = sl.Store(cp)   # 2026-11-05（木）は乗務
+    for hm in ("18:40", "18:45", "18:50"):                         # 記録開始日は 11/05（これより前の行を置くと、そこからの穴が候補になる）
+        _tick(store, f"2026-11-05 {hm}", 0)
+    _tick(store, "2026-11-06 08:07", 120)
+    store.set_shift_status("2026-11-05", "worked", dt("2026-11-05 19:00"), "shuppatsu")
+    sl.set_mark(store, "2026-11-05", "kitaku", dt("2026-11-06 08:00"), dt("2026-11-06 08:00"), "claude")
+    assert sl.sleep_candidates(cfg, store, dt("2026-11-06 09:00")) == []
+
+
+def test_no_sleep_window_cuts_the_span():
+    cp, cfg = free_env(no_sleep=[{"date": "2026-11-30", "from": "10:00", "to": "11:00", "label": "訪問"}])
+    store = sl.Store(cp)
+    _tick(store, "2026-11-30 07:00", 0); _tick(store, "2026-11-30 15:02", 120)
+    assert sl.sleep_candidates(cfg, store, dt("2026-11-30 16:00")) == [
+        C("2026-11-30 11:00", "2026-11-30 15:00"), C("2026-11-30 07:00", "2026-11-30 10:00")]
+
+
+def test_three_days_off_is_too_long():
+    cp, cfg = free_env(); store = sl.Store(cp)
+    _tick(store, "2026-11-27 22:00", 0); _tick(store, "2026-11-30 22:02", 120)
+    assert sl.sleep_candidates(cfg, store, dt("2026-11-30 23:00")) == [
+        C("2026-11-27 22:00", "2026-11-30 22:00", long=True)]
+
+
+def test_threshold_and_lookback():
+    cp, cfg = free_env(sleep_candidates={"min_hours": 8}); store = sl.Store(cp); _overnight(store)
+    assert sl.sleep_candidates(cfg, store, dt(NOW)) == []          # 7 時間 50 分 < 8 時間
+    cp, cfg = free_env(); store = sl.Store(cp); _overnight(store)
+    assert sl.sleep_candidates(cfg, store, dt("2026-12-09 12:00")) == []   # 終わりが窓（12/02 0:00〜）より前
+
+
+def test_times_are_floored_to_minutes_and_open_tail_is_listed():
+    cp, cfg = free_env(); store = sl.Store(cp)
+    sl.log_append(store, "pc", datetime(2026, 11, 30, 23, 20, 40), {"idle": 5, "game": 0})      # 最後の入力は 23:20:35
+    sl.log_append(store, "pc", datetime(2026, 12, 1, 7, 10, 50), {"idle": 28200, "game": 0})    # まだ触っていない（起きてすぐ画面を開いた）
+    assert sl.sleep_candidates(cfg, store, datetime(2026, 12, 1, 7, 11, 30)) == [C("2026-11-30 23:20", "2026-12-01 07:10")]
+
+
+def test_answered_pieces_and_broken_lines():
+    cp, cfg = free_env(); store = sl.Store(cp); _overnight(store)
+    P = "2026-11-30T23:20/2026-12-01T07:10"
+    for memo in ("yes", "no こわれた app", "maybe " + P + " app", "no 2026-13-40T99:99/2026-12-01T07:10 app",
+                 "no 2026-12-01T07:10/2026-11-30T23:20 app", "no 2026-11-30/2026-12-01 app", ""):
+        store.log_event("-", "sleep_cand", dt(NOW), memo)          # 壊れた行は無視
+    assert sl.answered_pieces(store) == []
+    assert len(sl.sleep_candidates(cfg, store, dt(NOW))) == 1
+    store.log_event("-", "sleep_cand", dt(NOW), f"no {P} app")
+    assert sl.answered_pieces(store) == [(dt("2026-11-30 23:20"), dt("2026-12-01 07:10"))]
+    assert sl.sleep_candidates(cfg, store, dt(NOW)) == []
+    store.log_event("-", "sleep_cand", dt(NOW), f"undo {P} app")
+    assert sl.answered_pieces(store) == []
+    assert len(sl.sleep_candidates(cfg, store, dt(NOW))) == 1
+
+
+def test_empty_folder_has_no_candidates():
+    cp, cfg = free_env(); store = sl.Store(cp)          # log/ も events.log も無い
+    assert sl.sleep_candidates(cfg, store, dt(NOW)) == []
+    assert sl.answered_pieces(store) == []
+    assert not (cp.parent / "state.json").exists() and not (cp.parent / "events.log").exists()
