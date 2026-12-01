@@ -215,13 +215,15 @@ def dismiss_candidate(cfg: dict, store: Store, now: datetime, piece: tuple[datet
 def undo_candidate(cfg: dict, store: Store, now: datetime, piece: tuple[datetime, datetime],
                    added: list[tuple[datetime, str]], via: str = "app") -> tuple[bool, str]:
     """答えの取り消し（押し間違い用）。added = accept_candidate が返した「足した記録」（「ちがう」の取り消しなら空）。
-    added の記録だけを `clear <出所>` の行で消し（前からあった記録は消さない）、答えの印 sleep_cand の `undo` を書く。
+    added の記録だけを `clear <出所>` の行で消し（前からあった記録は消さない。かけらの外の時刻・neru / okita 以外は無視する）、
+    答えの印 sleep_cand の `undo` を書く。
     かけらが答え済みでなければ断る（何も書かない）。"""
     if piece not in answered_pieces(store):
         return False, M.SLEEPCAND_UNDO_NONE
     have = set(sleep_marks(cfg, store))
     for t, k in added:
-        if k in ("neru", "okita") and (t, k) in have:
+        # 消すのはかけらの中の neru / okita だけ（呼ぶ側が古い「足した記録」を渡しても、別の夜の記録を消さない）
+        if k in ("neru", "okita") and piece[0] <= t <= piece[1] and (t, k) in have:
             _append(store, t, k, f"clear {via}")
     _answer(store, now, "undo", piece, via)
     a, b = _span(*piece)

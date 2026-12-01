@@ -425,3 +425,44 @@ def test_existing_readers_ignore_sleep_cand_lines():
     sl.undo_candidate(cfg, store, dt(NOW), PIECE, [])
     assert len(_events(cp)) == 2
     assert (sl.sleep_marks(cfg, store), sl.departures(store), sl.build_report(cfg, store, dt(NOW), days=7)) == before
+
+
+# ---------------------------------------------------------------- レビューで足した確かめ
+
+def test_input_between_ticks_splits_span_the_same_with_or_without_delay():
+    """夜中の 03:02 に一度だけ入力があった夜。5 分枠で拾えたとき（次の行が「触っている」）も、行が遅れて拾えなかったとき
+    （次の行の idle が 5 分以上）も、同じ時刻で区切る（穴のあとの行に限らない）"""
+    want = [(dt("2026-11-30 23:20"), dt("2026-12-01 03:02")), (dt("2026-12-01 03:02"), dt("2026-12-01 07:10"))]
+    head = (("2026-11-30 23:20", 0, 0), ("2026-12-01 03:00", 13200, 0))
+    on_time = _rows(*head, ("2026-12-01 03:05", 180, 0), ("2026-12-01 03:10", 480, 0), ("2026-12-01 07:12", 120, 0))
+    delayed = _rows(*head, ("2026-12-01 03:08", 360, 0), ("2026-12-01 03:13", 660, 0), ("2026-12-01 07:12", 120, 0))
+    assert sl._gaps_from_ticks(on_time, keep_holes=True) == want
+    assert sl._gaps_from_ticks(delayed, keep_holes=True) == want
+
+
+def test_undo_clears_nothing_outside_the_piece():
+    """取り消しが消すのは、かけらの中の neru / okita だけ（画面が古い「足した記録」を渡しても、別の夜の記録を消さない）"""
+    cp, cfg, store = _setup()
+    store.log_event("-", "neru", dt("2026-11-29 22:00"), "free-day")           # 別の夜の記録
+    store.log_event("-", "okita", dt("2026-12-01 07:20"), "free-day")          # かけらの 10 分後
+    assert sl.dismiss_candidate(cfg, store, dt(NOW), PIECE)[0]
+    n = len(_events(cp))
+    stale = [(dt("2026-11-29 22:00"), "neru"), (dt("2026-12-01 07:20"), "okita"), (PIECE[0], "kitaku")]
+    assert sl.undo_candidate(cfg, store, dt(NOW), PIECE, stale)[0]
+    assert _events(cp)[n:] == [["2026-12-01T07:30", "-", "sleep_cand", "undo 2026-11-30T23:20/2026-12-01T07:10 app"]]
+    assert sl.sleep_marks(cfg, store) == [(dt("2026-11-29 22:00"), "neru"), (dt("2026-12-01 07:20"), "okita")]
+
+
+def test_readers_after_accept_match_a_folder_without_sleep_cand_lines():
+    """「睡眠にする」の後のフォルダと、そこから sleep_cand の行だけを抜いたフォルダで、既存の読み手の結果が同じ
+    （sleep_cand の行は睡眠の記録・帰宅の履歴・レポートのどれにも数えられない）"""
+    cp, cfg, store = _setup()
+    assert sl.accept_candidate(cfg, store, dt(NOW), PIECE, *PIECE)[0]
+    cp2, cfg2, store2 = _setup()
+    lines = (cp.parent / "events.log").read_text(encoding="utf-8").splitlines()
+    kept = [ln for ln in lines if ln.split("\t")[2] != "sleep_cand"]
+    assert len(lines) == 3 and len(kept) == 2
+    (cp2.parent / "events.log").write_text("\n".join(kept) + "\n", encoding="utf-8")
+    read = lambda c, s: (sl.sleep_marks(c, s), sl.departures(s), sl.build_report(c, s, dt(NOW), days=7))
+    assert read(cfg, store) == read(cfg2, store2)
+    assert read(cfg, store)[0] == [(PIECE[0], "neru"), (PIECE[1], "okita")]
