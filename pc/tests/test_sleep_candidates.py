@@ -100,3 +100,57 @@ def test_away_intervals_fall_back_to_plan_times():
     states = sl.shift_states(cfg, store, now, plans)
     assert (states["2026-11-04"], states["2026-11-05"], states["2026-11-06"]) == ("yasumi", "unconfirmed", "planned")
     assert sl.away_intervals(cfg, store, plans, states) == [(dt("2026-11-05 18:30"), dt("2026-11-06 07:00"))]
+
+
+# ---------------------------------------------------------------- 無操作区間（記録の穴を無操作として続ける）
+
+def test_hole_continues_span_when_keep_holes():
+    rows = _rows(("2026-11-30 23:15", 0, 0), ("2026-11-30 23:20", 0, 0),      # 23:20 が最後の入力。このあと電源を切る
+                 ("2026-12-01 07:12", 120, 0))                                # 07:10 に入力
+    assert sl._gaps_from_ticks(rows, keep_holes=True) == [(dt("2026-11-30 23:20"), dt("2026-12-01 07:10"))]
+    assert sl._gaps_from_ticks(rows) == []                                    # 今までの動き（穴は区間にしない）
+
+
+def test_hole_after_idle_ticks_keeps_original_start():
+    rows = _rows(("2026-11-30 23:20", 0, 0), ("2026-11-30 23:25", 300, 0), ("2026-11-30 23:30", 600, 0),
+                 ("2026-12-01 07:12", 120, 0))
+    assert sl._gaps_from_ticks(rows, keep_holes=True) == [(dt("2026-11-30 23:20"), dt("2026-12-01 07:10"))]
+
+
+def test_input_inside_hole_splits_span():
+    # 穴の中（見張りが止まっていた間）の 03:00 に入力があり、そのあとまた無操作
+    rows = _rows(("2026-11-30 23:20", 0, 0), ("2026-12-01 05:00", 7200, 0), ("2026-12-01 08:02", 120, 0))
+    assert sl._gaps_from_ticks(rows, keep_holes=True) == [
+        (dt("2026-11-30 23:20"), dt("2026-12-01 03:00")), (dt("2026-12-01 03:00"), dt("2026-12-01 08:00"))]
+
+
+def test_open_tail_ends_at_last_tick():
+    rows = _rows(("2026-11-30 23:20", 0, 0), ("2026-12-01 07:00", 27600, 0))
+    assert sl._gaps_from_ticks(rows, keep_holes=True) == [(dt("2026-11-30 23:20"), dt("2026-12-01 07:00"))]
+
+
+def test_game_left_running_rolls_back_to_last_input():
+    # ゲームを起動したまま 180 分入力なし → 最後の入力まで遡る（issue #24 と同じ）。穴をまたいでも同じ
+    rows = _rows(("2026-11-30 23:00", 0, 1), ("2026-11-30 23:05", 300, 1), ("2026-12-01 06:00", 25200, 1),
+                 ("2026-12-01 07:02", 120, 1))
+    got = sl._gaps_from_ticks(rows, game_idle=timedelta(minutes=180), keep_holes=True)
+    assert got == [(dt("2026-11-30 23:00"), dt("2026-12-01 07:02"))]          # 終わりはゲーム中なので行の時刻
+
+
+def test_ticks_out_of_order_or_bad_idle_do_not_crash():
+    rows = _rows(("2026-12-01 07:00", 0, 0), ("2026-12-01 06:00", 0, 0), ("2026-12-01 09:30", -5, 0))
+    for s, e in sl._gaps_from_ticks(rows, keep_holes=True):
+        assert s <= e
+    rows = _rows(("2026-12-01 01:00", "こわれた", 0), ("2026-12-01 01:05", None, 0), ("2026-12-01 05:00", float("nan"), 0),
+                 ("2026-12-01 09:00", float("inf"), 0), ("2026-12-01 09:05", 10 ** 400, 0))
+    for keep in (False, True):
+        for s, e in sl._gaps_from_ticks(rows, keep_holes=keep):
+            assert s <= e
+
+
+def test_keep_holes_false_is_unchanged():
+    """keep_holes を付けない呼び方（レポート）は今までどおり: 穴で区間を打ち切り、穴の前後はつながない"""
+    rows = _rows(("2026-11-30 22:00", 0, 0), ("2026-11-30 22:05", 300, 0), ("2026-11-30 22:10", 600, 0),
+                 ("2026-12-01 07:00", 32400, 0), ("2026-12-01 07:05", 60, 0))
+    assert sl._gaps_from_ticks(rows) == [(dt("2026-11-30 22:00"), dt("2026-11-30 22:10")),
+                                         (dt("2026-11-30 22:00"), dt("2026-12-01 07:04"))]

@@ -14,39 +14,7 @@ from .report_html import render_report
 from .sleeplog import sleep_marks, sleep_sessions
 from .store import first_log_date, log_read, Store, TICK_MIN
 from .timeutil import at, _clamp_day, _subtract, WD_JA
-from .usage import game_idle_limit, pc_active
-
-
-def _in_any(t: datetime, intervals) -> bool:
-    return any(s <= t < e for s, e in intervals)
-
-
-def _gaps_from_ticks(ticks: list[dict], away=(), game_idle: timedelta | None = None) -> list[tuple[datetime, datetime]]:
-    """PC を触ってない区間（離席）。データ欠損（tick が来てない）で区間は打ち切る。
-    away（乗務の外出区間）の中はゲームが起動していても idle だけで見る。
-    game_idle: ゲーム中でも入力がこれだけ無ければ離席（None なら無制限）。tick と同じ判定（pc_active）。issue #24
-    reset は tick 間隔（この 5 分枠に入力があったか）。tick の idle_reset_minutes は連続稼働の起点を切る閾値で役割が違い、
-    区間の端は t − idle（最後の入力時刻）で遡るので、ここを 20 分にしても離席区間は変わらない。"""
-    hole = timedelta(minutes=TICK_MIN * 3)
-    reset = timedelta(seconds=TICK_MIN * 60)
-    gaps, cur, prev = [], None, None
-    for r in ticks:
-        t, idle = r["_t"], timedelta(seconds=int(r.get("idle", 0)))
-        game = bool(r.get("game")) and not _in_any(t, away)
-        if prev is not None and t - prev > hole and cur is not None:
-            gaps.append((cur, prev))
-            cur = None
-        if pc_active(idle, game, reset, game_idle):
-            if cur is not None:
-                end = t if game else t - idle
-                gaps.append((cur, max(cur, end)))
-                cur = None
-        elif cur is None:
-            cur = t - idle
-        prev = t
-    if cur is not None and prev is not None:
-        gaps.append((cur, prev))
-    return gaps
+from .usage import game_idle_limit, _gaps_from_ticks, _in_any, pc_active
 
 
 def closing_period(day: Date, closing) -> tuple[Date, Date]:
