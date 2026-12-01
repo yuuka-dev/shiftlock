@@ -75,6 +75,10 @@
     "window_shifts": 24,
     "warn_at": 5
   },
+  "sleep_candidates": {
+    "min_hours": 2,
+    "lookback_days": 7
+  },
   "enforce": {
     "action": "lock",
     "duration_hours": 2,

@@ -44,6 +44,7 @@ from .records import (answer_pending, apply_intents, undo_fuzzy, do_kitaku, do_n
 from .commands import (cmd_day, cmd_keyword, status_text)
 from .phone import (PHONE_MARKS, read_phone_marks, import_phone_marks, mood_str, read_mood)
 from .sleeplog import (SLEEP_PAIR_MAX_HOURS, SLEEP_REDO_HOURS, sleep_marks, sleep_sessions, parse_clock, record_sleep)
+from .sleepcand import (candidate_settings)
 from .hook import (run_hook)
 from .tick import (run_tick)
 from .cli import (day_cmd, main, RECORD_KEYWORD, record_cmd)
@@ -208,6 +209,7 @@ __all__ = [
     "sleep_sessions",
     "parse_clock",
     "record_sleep",
+    "candidate_settings",
     "run_hook",
     "run_tick",
     "RECORD_KEYWORD",
