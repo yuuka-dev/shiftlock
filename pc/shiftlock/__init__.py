@@ -34,7 +34,7 @@ from .plan import (no_sleep_intervals, latest_bedtime, Plan, is_workday, day_tim
 from .usage import (touch_usage, due_nag, recent_long_gap, pc_gaps, game_idle_limit, pc_active, shift_away)
 from .autowake import (slept_before, maybe_auto_okita)
 from .intents import (norm_kw, LEARNED_KINDS, to_hira, norm_text, phrase_core, INTENT_PATTERNS, NEGATE, WEAK, REQUEST, AFFIRM, DENY, load_learned, learn, detect_intents, weak_intent, ASK_COOLDOWN, can_ask, set_pending, take_pending, clear_pending, learned_text, unlearn)
-from .confirm import (last_asked_unconfirmed, unconfirmed_shifts, mark_confirm_asked, can_ask_confirm, confirm_since, pick_unconfirmed, home_activity_minutes, confirm_text, kakunin_text)
+from .confirm import (last_asked_unconfirmed, unconfirmed_shifts, mark_confirm_asked, can_ask_confirm, confirm_since, pick_unconfirmed, home_activity_minutes, confirm_text, kakunin_text, shift_states, away_intervals)
 from .enforce import (STOP_FILE, ENFORCE_ACTIONS, CAUTION_ACTIONS, stop_active, enforce_state, set_enforce, enforce_terms, windows_confirm, enforce_declare, enforce_off, enforce_release, enforce_resume, enforce_suffix, enforce_status_text, enforce_due)
 from .limit import (LIMIT_ACTIONS, check_steps, limit_stages, read_games, agent_seems_running)
 from .notify import (NOTIFY_EVERY, SOUND_PRIORITY, resolve_sound, attach_sounds)
@@ -154,6 +154,8 @@ __all__ = [
     "home_activity_minutes",
     "confirm_text",
     "kakunin_text",
+    "shift_states",
+    "away_intervals",
     "STOP_FILE",
     "ENFORCE_ACTIONS",
     "CAUTION_ACTIONS",

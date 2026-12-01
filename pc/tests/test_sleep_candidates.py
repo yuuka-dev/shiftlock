@@ -72,3 +72,31 @@ def test_settings_lookback_is_clamped():
     assert sl.candidate_settings(c)[1] == 31
     _, c = env(sleep_candidates={"lookback_days": 20}, retention={"days_keep": 60, "log_keep_days": 10, "events_keep_days": 365})
     assert sl.candidate_settings(c)[1] == 10
+
+
+# ---------------------------------------------------------------- 乗務の外出区間
+
+def test_away_intervals_use_departure_and_kitaku():
+    cp, cfg = env()                       # 既定の曜日（月〜土が乗務）
+    store = sl.Store(cp)
+    sl.log_append(store, "pc", dt("2026-11-01 00:05"), {"idle": 0, "game": 0})   # 記録開始日
+    store.set_shift_status("2026-11-05", "worked", dt("2026-11-05 19:00"), "shuppatsu")
+    sl.set_mark(store, "2026-11-05", "kitaku", dt("2026-11-06 08:00"), dt("2026-11-06 08:00"), "claude")
+    now = dt("2026-11-06 12:00")
+    plans = {p.day: p for p in sl.plans(cfg, now.date(), back=3, fwd=0)}
+    states = sl.shift_states(cfg, store, now, plans)
+    assert states["2026-11-05"] == "worked"
+    assert (dt("2026-11-05 19:00"), dt("2026-11-06 08:00")) in sl.away_intervals(cfg, store, plans, states)
+
+
+def test_away_intervals_fall_back_to_plan_times():
+    """『行ってきます』『ただいま』が無い乗務は 出発目安〜翌朝 shift_end_earliest。休み・これからの乗務は外出にしない"""
+    cp, cfg = env()
+    store = sl.Store(cp)
+    sl.log_append(store, "pc", dt("2026-11-01 00:05"), {"idle": 0, "game": 0})
+    store.set_shift_status("2026-11-04", "yasumi", dt("2026-11-04 12:00"), "")
+    now = dt("2026-11-06 12:00")                                     # 11/06（金）の乗務はまだ始まっていない
+    plans = {p.day: p for p in sl.plans(cfg, now.date(), back=2, fwd=0)}
+    states = sl.shift_states(cfg, store, now, plans)
+    assert (states["2026-11-04"], states["2026-11-05"], states["2026-11-06"]) == ("yasumi", "unconfirmed", "planned")
+    assert sl.away_intervals(cfg, store, plans, states) == [(dt("2026-11-05 18:30"), dt("2026-11-06 07:00"))]
