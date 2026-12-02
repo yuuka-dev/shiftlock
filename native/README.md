@@ -33,6 +33,15 @@ PC 版（`pc/`，Python + PowerShell）をネイティブアプリとして作�
 
 ![休み・報告のページ（合成データ）](./SampleImage/report-page.png)
 
+- 「睡眠」は，PC を触っていなかった時間（2 時間以上）を「寝てたかもしれない時間」として新しい順に並べる（件数はメニューに出る）．乗務の外出中・`no_sleep` の時間帯・Claude にプロンプトを送った時刻・記録済みの睡眠は除く．PC の電源を切っていた間も「触っていなかった時間」に数える．
+  - 「睡眠にする」で出ている時刻を睡眠の記録にする．「時刻を直す」は小窓で寝た・起きたの日付と時刻を選んで記録する（選べるのは出ている範囲の中だけ．24 時間まで）．「ちがう」は候補から外す．
+  - 押し間違いは返事の横の「取り消す」で戻せる（次に答えるか，ウィンドウを閉じるまで）．
+  - 24 時間を超える候補は「睡眠にする」が出ない．時刻を直すと記録できる．
+  - 自動では何も記録しない．通知・トレイにも出さない．書くのは `events.log` だけ（`neru`／`okita` の `late app` と答えの印 `sleep_cand`）．
+  - 設定は `shifts.json` の `sleep_candidates`（`min_hours`・`lookback_days`）．決まりは [docs/pc-spec.md](../docs/pc-spec.md) §6.6．
+
+![睡眠のページ（合成データ）](./SampleImage/sleep-page.png)
+
 - ボタン: 寝る・起きた・行ってきます・帰ってきた．判断と返事は Python 版と同じ（`docs/test-vectors/*.json` で確かめている）．`events.log` の出所は `app`．
 - 取り消す: このアプリが最後に書いた記録を 60 分以内なら戻せる．Python 版の「今のなし」でも戻せる．
 - 毎分と，`shifts.json`・`state.json`・`days.json`・`calendar.json`・`STOP.txt` が変わったときに読み直す．
