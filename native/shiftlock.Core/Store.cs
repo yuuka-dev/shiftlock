@@ -60,6 +60,17 @@ public sealed class Store(string dir)
         Retry(() => File.AppendAllText(P("events.log"), line, Utf8NoBom), "events.log に書けない");
     }
 
+    /// <summary>
+    /// events.log の行（無ければ空）．在るのに掴まれていて読めないときは（少し待ってやり直してから）StateBusyException．
+    /// 睡眠の記録・候補の答えを読む側が使う（読めなかったものを「記録なし」として進めない）．
+    /// </summary>
+    internal string[] EventLines()
+    {
+        string[] lines = [];
+        Retry(() => lines = ReadLines(P("events.log")), "events.log が読めない");
+        return lines;
+    }
+
     /// <summary>STOP.txt がある（enforce.stop_active）．</summary>
     public bool StopActive => File.Exists(P(StopFile)) || Directory.Exists(P(StopFile));
 
@@ -352,7 +363,7 @@ public sealed class Store(string dir)
     }
 
     /// <summary>events.log のメモの末尾にある時刻（store._memo_time）．無ければ null．</summary>
-    private static string? MemoTime(string memo)
+    internal static string? MemoTime(string memo)
     {
         var toks = memo.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         return toks.Length > 0 && TimeUtil.ParseIso(toks[^1]) is not null ? toks[^1] : null;
