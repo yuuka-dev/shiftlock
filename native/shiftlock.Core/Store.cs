@@ -189,11 +189,21 @@ public sealed class Store(string dir)
     /// 出発は (乗務日, 行の時刻)（worked 行でメモが shuppatsu のもの），
     /// 帰宅は時刻（kitaku 行．メモ末尾の時刻，無い古い行は行の時刻．free-day の行も含み，clear は除く）．
     /// </summary>
-    public (HashSet<(string Day, string At)> Shuppatsu, HashSet<string> Kitaku) Departures()
+    public (HashSet<(string Day, string At)> Shuppatsu, HashSet<string> Kitaku) Departures() =>
+        DeparturesFrom(ReadLines(P("events.log")));
+
+    /// <summary>
+    /// Departures と同じ履歴．events.log が掴まれていて読めないときは（少し待ってやり直してから）StateBusyException．
+    /// 睡眠の候補の外出区間が使う（EventLines と同じ扱いにそろえる）．
+    /// </summary>
+    internal (HashSet<(string Day, string At)> Shuppatsu, HashSet<string> Kitaku) DeparturesOrBusy() =>
+        DeparturesFrom(EventLines());
+
+    private static (HashSet<(string Day, string At)> Shuppatsu, HashSet<string> Kitaku) DeparturesFrom(string[] lines)
     {
         var shuppatsu = new HashSet<(string Day, string At)>();
         var kitaku = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var line in ReadLines(P("events.log")))
+        foreach (var line in lines)
         {
             var parts = line.Split('\t');
             if (parts.Length < 3)

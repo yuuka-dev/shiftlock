@@ -123,13 +123,14 @@ public static class Confirm
     /// 乗務で家にいない区間（worked・unconfirmed の乗務の 出発〜帰宅．confirm.away_intervals）．乗務日の古い順．
     /// 出発は「行ってきます」の時刻（state の at が events.log の shuppatsu 行と一致するとき．無ければ出発目安），
     /// 帰宅は「ただいま」の記録（出発後 24 時間以内の最初のもの．無ければ翌朝 shift_end_earliest）．
-    /// 履歴は events.log から読む（Store.Departures）．時刻として読めない記録は使わない．
+    /// 履歴は events.log から読む（Store.DeparturesOrBusy）．時刻として読めない記録は使わない．
+    /// events.log が掴まれていて読めないときは StateBusyException（睡眠の記録を読む側と同じ扱い）．
     /// </summary>
     public static List<(DateTime Start, DateTime End)> AwayIntervals(ShiftConfig cfg, Store store,
         IReadOnlyDictionary<string, Plan> planByDay, IReadOnlyDictionary<string, string> states)
     {
         var status = store.ShiftStatus();
-        var (shuppatsu, kitakuHistory) = store.Departures();
+        var (shuppatsu, kitakuHistory) = store.DeparturesOrBusy();
         foreach (var (_, v) in status)
         {
             if (JsonX.Str((v as JsonObject)?["kitaku"]) is { Length: > 0 } k)

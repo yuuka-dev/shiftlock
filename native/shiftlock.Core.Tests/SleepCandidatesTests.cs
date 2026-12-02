@@ -187,6 +187,27 @@ public sealed class SleepCandidatesTests
         Assert.Equal([(T("2026-12-09T23:20"), T("2026-12-10T07:10")), (T("2026-12-08T23:00"), T("2026-12-09T07:00"))], answered);
     }
 
+    [Fact]
+    public void LockedEventsLog_IsBusyNotEmpty()
+    {
+        // events.log がほかのプロセスに掴まれて読めないとき，「記録なし」として進めない（記録・答え・一覧のどれも StateBusyException）
+        using var env = Open(new JsonObject
+        {
+            ["shifts.json"] = new JsonObject { ["lang"] = "ja", ["work_weekdays"] = new JsonArray() },
+            ["log/pc-2026-12.jsonl"] = "{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+            ["events.log"] = "2026-12-09T23:30\t-\tneru\tfree-day\n",
+        });
+        var now = T("2026-12-10T07:30");
+        using (new FileStream(env.Folder.P("events.log"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Throws<StateBusyException>(() => SleepLog.Marks(env.Cfg, env.Store));
+            Assert.Throws<StateBusyException>(() => SleepCandidates.Answered(env.Store));
+            // 一覧は先に帰宅の履歴（外出区間）を読む．そこも同じ扱いにする
+            Assert.Throws<StateBusyException>(() => SleepCandidates.List(env.Cfg, env.Store, now));
+        }
+        Assert.Single(SleepCandidates.List(env.Cfg, env.Store, now));   // 放したら読める
+    }
+
     // ---- 乗務の外出区間
 
     private static Env OpenShift(string state, string events = "") => Open(new JsonObject
