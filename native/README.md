@@ -36,7 +36,7 @@ PC 版（`pc/`，Python + PowerShell）をネイティブアプリとして作�
 - ボタン: 寝る・起きた・行ってきます・帰ってきた．判断と返事は Python 版と同じ（`docs/test-vectors/*.json` で確かめている）．`events.log` の出所は `app`．
 - 取り消す: このアプリが最後に書いた記録を 60 分以内なら戻せる．Python 版の「今のなし」でも戻せる．
 - 毎分と，`shifts.json`・`state.json`・`days.json`・`calendar.json`・`STOP.txt` が変わったときに読み直す．
-- 言葉づかいは `shifts.json` の `lang`（`ja`／`ja_kansai`）．無い・知らない値のときは標準語（Python 版の既定は関西弁）．
+- 言葉づかいは `shifts.json` の `lang`．exe に埋め込んでいるのは `ja`／`ja_kansai`．それ以外の名前は下の外のファイルが在ればそれを重ねて読み，無ければ標準語．`lang` が無いときも標準語（Python 版の既定は関西弁）．
 - 配らない言語（`inm` など）は，`shifts.json` と同じフォルダに `messages.<lang>.json` を置くと効く（`shl.exe`・画面・トレイとも）．
   - 作り方: 言語ファイル（`pc/shiftlock/i18n/<lang>.py`）が手元にある環境で `python3 pc/tools/export_native.py --optional <lang> --out <shifts.json のあるフォルダ>`．リポジトリの中には書かない．ネイティブ版では標準語になるキーは，書き出すときに警告が出る．
   - 読み方: 標準語を土台に，ファイルに在るキーだけを重ねる．ファイルが無い・壊れている・1 MB を超えるときは標準語で出る（落ちない）．標準語に無いキー，形が違うキー，標準語の同じ文に無い `{name}` を使う文は，そのキーだけ標準語のまま．
