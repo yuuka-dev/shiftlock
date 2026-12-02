@@ -187,6 +187,31 @@ public sealed class SleepCandidatesTests
         Assert.Equal([(T("2026-12-09T23:20"), T("2026-12-10T07:10")), (T("2026-12-08T23:00"), T("2026-12-09T07:00"))], answered);
     }
 
+    [Theory]
+    [InlineData("2026-12-09T23:20", "2026-12-10T07:10", true)]    // かけらの両端
+    [InlineData("2026-12-10T02:00", "2026-12-10T07:00", true)]    // 中で直した
+    [InlineData("2026-12-09T23:19", "2026-12-10T07:10", false)]   // 範囲の外（前）
+    [InlineData("2026-12-09T23:20", "2026-12-10T07:11", false)]   // 範囲の外（後）
+    [InlineData("2026-12-10T07:10", "2026-12-09T23:20", false)]   // 逆
+    [InlineData("2026-12-10T02:00", "2026-12-10T02:00", false)]   // 長さ 0
+    [InlineData("2026-12-10T02:00:59", "2026-12-10T02:01:10", true)]   // 秒は切り捨ててから比べる
+    public void CanRecord_SameChecksAsAccept(string start, string end, bool expected)
+    {
+        var c = new SleepCandidate(T("2026-12-09T23:20"), T("2026-12-10T07:10"), T("2026-12-09T23:20"), T("2026-12-10T07:10"), false);
+
+        Assert.Equal(expected, SleepCandidates.CanRecord(c, T(start), T(end)));
+    }
+
+    [Theory]
+    [InlineData("2026-12-07T22:00", true)]    // ちょうど 24 時間
+    [InlineData("2026-12-07T22:01", false)]   // 24 時間 1 分
+    public void CanRecord_LimitsTheLength(string end, bool expected)
+    {
+        var c = new SleepCandidate(T("2026-12-06T22:00"), T("2026-12-09T22:00"), T("2026-12-06T22:00"), T("2026-12-09T22:00"), true);
+
+        Assert.Equal(expected, SleepCandidates.CanRecord(c, T("2026-12-06T22:00"), T(end)));
+    }
+
     // ---- 乗務の外出区間
 
     private static Env OpenShift(string state, string events = "") => Open(new JsonObject

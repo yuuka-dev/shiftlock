@@ -110,7 +110,7 @@ public static partial class SleepCandidates
         {
             return Refuse(m["SLEEPCAND_STALE"]);
         }
-        if (!(piece.S <= start && start < end && end <= piece.E))
+        if (!InRange(piece, start, end))
         {
             var (a, b) = Span(piece.S, piece.E);
             return Refuse(m.Format("SLEEPCAND_BAD_RANGE", ("start", a), ("end", b)));
@@ -140,6 +140,20 @@ public static partial class SleepCandidates
         return new SleepAnswer(true, m.Format("SLEEPCAND_RECORDED", ("start", from), ("end", to),
             ("dur", TimeUtil.FmtDur(pair.Okita.Value - pair.Neru.Value, m))), added);
     }
+
+    /// <summary>
+    /// 候補 c を start〜end で記録できる形か（画面が「睡眠にする」を押せるかを先に確かめる用）．
+    /// Accept の「時刻がかけらの中で，寝た時刻が起きた時刻より前」「24 時間以内」と同じ条件（秒は切り捨ててから比べる）．
+    /// かけらが今も候補にあるか・まだ来ていない時刻でないかは，押したときに Accept が確かめる．
+    /// </summary>
+    public static bool CanRecord(SleepCandidate c, DateTime start, DateTime end)
+    {
+        (start, end) = (SleepLog.Floor(start), SleepLog.Floor(end));
+        return InRange((c.PieceStart, c.PieceEnd), start, end) && end - start <= PairMax;
+    }
+
+    private static bool InRange((DateTime S, DateTime E) piece, DateTime start, DateTime end) =>
+        piece.S <= start && start < end && end <= piece.E;
 
     /// <summary>ちがう（睡眠にしない．sleepcand.dismiss_candidate）．答えの印 sleep_cand の no だけ書く．かけらが今の候補に無ければ断る．</summary>
     public static SleepAnswer Dismiss(ShiftConfig cfg, Store store, Messages m, DateTime now,

@@ -12,7 +12,8 @@ namespace Shiftlock.App;
 
 /// <summary>
 /// ただ 1 つのウィンドウ．左のメニューでページを切り替える: 「いま」（いまの状態・記録のボタン 4 つ・取り消す・予定）と
-/// 「予定」（28 日の表と例外日．SchedulePage），「休み・報告」（事後報告と今日休む・やっぱ出る．ReportPage）．
+/// 「予定」（28 日の表と例外日．SchedulePage），「休み・報告」（事後報告と今日休む・やっぱ出る．ReportPage），
+/// 「睡眠」（寝てたかもしれない時間を選んで記録する．SleepPage）．
 /// ここに書くのは表示・ボタン・読み直しだけで，判断は Core（Snapshot・Records）に置く．
 /// 強制モードの宣言・解除・設定は置かない．
 /// </summary>
@@ -62,6 +63,10 @@ public sealed partial class MainWindow : Window
         SchedulePage.Changed += Reload;
         ReportPage.ShiftsJson = _shiftsJson;
         ReportPage.Changed += Reload;
+        SleepPage.ShiftsJson = _shiftsJson;
+        SleepPage.Changed += Reload;
+        // 睡眠の候補の件数をメニューに出す（候補は裏で計算するので，分かったときに届く）
+        SleepPage.CountChanged += n => NavSleep.InfoBadge = n > 0 && _configOk ? new InfoBadge { Value = n } : null;
 
         _refresher = new Refresher(AppPaths.DataDir, DispatcherQueue);
         _refresher.Changed += Reload;
@@ -111,6 +116,7 @@ public sealed partial class MainWindow : Window
             {
                 NavReport.InfoBadge = unconfirmed > 0 ? new InfoBadge { Value = unconfirmed } : null;
             }
+            SleepPage.Show(cfg, _store, now);
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -208,7 +214,9 @@ public sealed partial class MainWindow : Window
         StatusPanel.Visibility = ShiftCard.Visibility = ScheduleCard.Visibility = Visibility.Collapsed;
         SchedulePage.Clear();
         ReportPage.Clear();
+        SleepPage.Clear();
         NavReport.InfoBadge = null;
+        NavSleep.InfoBadge = null;
     }
 
     /// <summary>左のメニューで選んだページだけを出す．</summary>
@@ -216,9 +224,11 @@ public sealed partial class MainWindow : Window
     {
         var schedule = ReferenceEquals(args.SelectedItem, NavSchedule);
         var report = ReferenceEquals(args.SelectedItem, NavReport);
-        NowView.Visibility = schedule || report ? Visibility.Collapsed : Visibility.Visible;
+        var sleep = ReferenceEquals(args.SelectedItem, NavSleep);
+        NowView.Visibility = schedule || report || sleep ? Visibility.Collapsed : Visibility.Visible;
         SchedulePage.Visibility = schedule ? Visibility.Visible : Visibility.Collapsed;
         ReportPage.Visibility = report ? Visibility.Visible : Visibility.Collapsed;
+        SleepPage.Visibility = sleep ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>ボタンの名前と，押せるか・出すかを今の状態に合わせる．</summary>
@@ -227,6 +237,7 @@ public sealed partial class MainWindow : Window
         NavNow.Content = _m["APP_NAV_NOW"];
         NavSchedule.Content = _m["APP_NAV_SCHEDULE"];
         NavReport.Content = _m["APP_NAV_REPORT"];
+        NavSleep.Content = _m["APP_NAV_SLEEP"];
         NeruButton.Content = _m["APP_BTN_NERU"];
         OkitaButton.Content = _m["APP_BTN_OKITA"];
         ShuppatsuButton.Content = _m["APP_BTN_SHUPPATSU"];
