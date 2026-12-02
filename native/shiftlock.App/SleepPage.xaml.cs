@@ -17,9 +17,6 @@ public sealed partial class SleepPage : UserControl
     /// <summary>ボタンを押してから次に押せるようになるまでの最短の時間（二度押しで同じ答えを 2 回書かないため）．</summary>
     private static readonly TimeSpan PressHold = TimeSpan.FromMilliseconds(700);
 
-    /// <summary>直前に成功した答え（「取り消す」の相手）．Added は「睡眠にする」が足した記録（「ちがう」なら空）．</summary>
-    private sealed record UndoMemo((DateTime S, DateTime E) Piece, IReadOnlyList<(DateTime T, string Kind)> Added);
-
     private Messages _m = Messages.Load(null);
     private Store? _store;
 
@@ -45,7 +42,8 @@ public sealed partial class SleepPage : UserControl
     /// <summary>行のボタン（処理中は全部押せなくする）．</summary>
     private readonly List<Button> _buttons = [];
 
-    private UndoMemo? _undo;
+    /// <summary>直前に成功した答え（「取り消す」の相手）．何を覚えるかは Core（SleepCandidates.UndoAfter）が決める．</summary>
+    private SleepUndo? _undo;
 
     public SleepPage()
     {
@@ -139,7 +137,7 @@ public sealed partial class SleepPage : UserControl
         }
     }
 
-    private void Apply(ShiftConfig cfg, Store store, DateTime now, IReadOnlyList<SleepCandidate> list, UndoMemo? checkedUndo, bool answered)
+    private void Apply(ShiftConfig cfg, Store store, DateTime now, IReadOnlyList<SleepCandidate> list, SleepUndo? checkedUndo, bool answered)
     {
         if (!ReferenceEquals(_store, store))
         {
@@ -343,7 +341,8 @@ public sealed partial class SleepPage : UserControl
 
     /// <summary>
     /// 答え・取り消しを 1 つ実行する．終わるまで（少なくとも PressHold の間）ボタンを全部押せなくし，
-    /// 返事を結果の行に出して読み直しを頼む．「取り消す」は，直前の答えが成功したときにだけ付ける．
+    /// 返事を結果の行に出して読み直しを頼む．「取り消す」の相手は，成功した答えで置き換わり，取り消しをしたら消える
+    /// （答えが断られた・書けなかったときは前のまま．前の答えはまだ取り消せる）．
     /// </summary>
     private async void Run((DateTime S, DateTime E) piece, bool isUndo, Func<ShiftConfig, Store, DateTime, SleepAnswer> work)
     {
@@ -362,7 +361,7 @@ public sealed partial class SleepPage : UserControl
             {
                 var r = await Task.Run(() => work(ShiftConfig.Load(path), store, DateTime.Now));
                 ResultText.Text = r.Text;
-                _undo = r.Ok && !isUndo ? new UndoMemo(piece, r.Added) : null;
+                _undo = SleepCandidates.UndoAfter(_undo, piece, r, isUndo);
             }
             catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or ConfigException)
             {
@@ -370,12 +369,8 @@ public sealed partial class SleepPage : UserControl
             }
             catch (Exception)
             {
-                // 黙って何も起きなかったように見せない．取り消しが書けなかっただけなら，もう一度押せるように覚えたままにする
+                // 黙って何も起きなかったように見せない．覚えている答えはそのまま（書けなかっただけなら，もう一度押せる）
                 ResultText.Text = m["APP_STATE_BUSY"];
-                if (!isUndo)
-                {
-                    _undo = null;
-                }
             }
             Changed?.Invoke();
             await hold;
