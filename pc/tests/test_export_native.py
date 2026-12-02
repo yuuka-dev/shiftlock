@@ -639,3 +639,44 @@ def test_default_outputs_do_not_include_optional():
     assert "messages.ja.json" in names and "messages.ja_kansai.json" in names
     assert not any(n.startswith("messages.") and n not in ("messages.ja.json", "messages.ja_kansai.json") for n in names)
     assert "messages.inm.json" in (ex.REPO / ".gitignore").read_text(encoding="utf-8").split()
+
+
+# ---------------------------------------------------------------- 睡眠の記録と候補（sleep.json）
+
+def test_sleepcand_keys_are_exported_in_both_langs():
+    """睡眠の候補の返事（SLEEPCAND_）は全部書き出しに入る"""
+    names = {n for n in dir(JA) if n.isupper() and n.startswith("SLEEPCAND_")}
+    assert names
+    for lang in ex.LANGS:
+        assert names <= set(ex.build_messages(lang)), lang
+
+
+def test_sleep_vectors():
+    """睡眠の記録と候補のベクタ。答えの行は出所 app で乗務日は -、乗務の状態（state.json の shifts）は足さない"""
+    body = ex.build_vectors()["sleep.json"]
+    assert set(body) == {"marks", "settings", "spans", "candidates", "answers"}
+    night = next(c for c in body["candidates"] if c["name"] == "PC を切って寝た夜")
+    assert night["expect"]["pieces"] == [["2026-12-09T23:20", "2026-12-10T07:10"]]
+    assert night["expect"]["candidates"] == [{"start": "2026-12-09T23:20", "end": "2026-12-10T07:10",
+                                              "piece_start": "2026-12-09T23:20", "piece_end": "2026-12-10T07:10", "too_long": False}]
+    empty = body["candidates"][0]
+    assert empty["expect"] == {"pieces": [], "candidates": [], "state": None}     # 入れた直後は state.json も作らない
+    for c in body["answers"]:
+        before = c["files"].get("events.log", "").splitlines()
+        events = c["expect"]["events"]
+        assert events[:len(before)] == before, c["name"]
+        for line in events[len(before):]:
+            _, day, kind, memo = line.split("\t")
+            assert day == "-" and kind in ("neru", "okita", "sleep_cand") and memo.endswith(" app"), c["name"]
+        assert "shifts" not in (c["expect"]["state"] or {}), c["name"]
+        assert len(c["expect"]["results"]) == len(c["input"]["steps"])
+    refused = [r for c in body["answers"] for r in c["expect"]["results"] if not r["ok"]]
+    assert refused and all(r.get("added", []) == [] for r in refused)
+
+
+def test_sleep_span_vectors_cover_both_readings():
+    """無操作区間のベクタは、レポートの読み方（keep_holes=False）と候補の読み方（True）の両方を持つ。区間は開始 <= 終わり"""
+    cases = ex.build_vectors()["sleep.json"]["spans"]
+    assert {c["input"]["keep_holes"] for c in cases} == {False, True}
+    for c in cases:
+        assert all(s <= e for s, e in c["expect"]["gaps"]), c["name"]
