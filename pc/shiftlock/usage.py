@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta
 
-from .store import _read, departures, Store
+from .store import _read, departures, Store, TICK_MIN
 
 _GAME_IDLE_MINUTES = 180   # ゲーム起動中でも、入力がこれだけ無ければ離席とみなす（既定。usage.game_idle_minutes）
 
@@ -77,6 +77,72 @@ def pc_active(idle: timedelta, game: bool, reset: timedelta, game_idle: timedelt
     if idle < reset:
         return True
     return bool(game) and (game_idle is None or idle < game_idle)
+
+
+def _in_any(t: datetime, intervals) -> bool:
+    return any(s <= t < e for s, e in intervals)
+
+
+_IDLE_MAX_SECONDS = 60 * 86400   # これを超える idle は壊れた値（Windows の無操作の秒数は約 49.7 日で一周する）
+
+
+def _idle_seconds(r: dict) -> int:
+    """見張りの記録の idle（最後の入力からの秒）。数として読めない・負・inf・nan・大きすぎる値は 0（＝触っている扱い。離席を作らない側に倒す）。"""
+    try:
+        n = float(r.get("idle", 0))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    return int(n) if math.isfinite(n) and 0 <= n <= _IDLE_MAX_SECONDS else 0
+
+
+def _gaps_from_ticks(ticks: list[dict], away=(), game_idle: timedelta | None = None,
+                     keep_holes: bool = False) -> list[tuple[datetime, datetime]]:
+    """PC を触ってない区間（離席）。
+    away（乗務の外出区間）の中はゲームが起動していても idle だけで見る。
+    game_idle: ゲーム中でも入力がこれだけ無ければ離席（None なら無制限）。tick と同じ判定（pc_active）。issue #24
+    reset は tick 間隔（この 5 分枠に入力があったか）。tick の idle_reset_minutes は連続稼働の起点を切る閾値で役割が違い、
+    区間の端は t − idle（最後の入力時刻）で遡るので、ここを 20 分にしても離席区間は変わらない。
+
+    keep_holes=False（レポート）: データ欠損（tick が来てない）で区間は打ち切る。
+    keep_holes=True（睡眠の候補。pc-spec §6.6）: 記録の穴（電源オフ・スリープで見張りが止まっていた間）も無操作として続ける。
+      - 穴の直前が「触っている」行なら、その行の入力時刻（ゲーム中は行の時刻）から無操作が始まったとみなす
+      - 無操作の行の最後の入力（t − idle）が区間の開始より後なら、その間に入力があった → そこで区切る
+        （穴の中の入力。穴が無くても、行が遅れて 5 分枠で拾えなかった入力は同じ時刻で区切る＝拾えたときと同じ結果）
+      - ゲームだけで「触っている」扱いだった行から始めた区間は、最後の入力まで遡る（入力で触っていたと分かっている時刻より前には戻さない）"""
+    hole = timedelta(minutes=TICK_MIN * 3)
+    reset = timedelta(seconds=TICK_MIN * 60)
+    gaps, cur, prev = [], None, None
+    prev_act = None     # 直前の「触っている」行の時刻（区間の終わりと同じ式: ゲーム中は行の時刻、そうでなければ t − idle）
+    last_input = None   # 入力で触っている（idle < reset）と分かった最後の入力時刻
+    for r in ticks:
+        t, idle = r["_t"], timedelta(seconds=_idle_seconds(r))
+        game = bool(r.get("game")) and not _in_any(t, away)
+        if prev is not None and t - prev > hole:
+            if not keep_holes:
+                if cur is not None:
+                    gaps.append((cur, max(cur, prev)))
+                    cur = None
+            elif cur is None and prev_act is not None:
+                cur = prev_act
+        if pc_active(idle, game, reset, game_idle):
+            end = t if game else t - idle
+            if cur is not None:
+                gaps.append((cur, max(cur, end)))
+                cur = None
+            prev_act = end
+            if idle < reset:
+                last_input = t - idle
+        elif cur is None:
+            cur = t - idle
+        elif keep_holes and t - idle > cur:
+            gaps.append((cur, t - idle))
+            cur = t - idle
+        elif keep_holes and t - idle < cur:
+            cur = t - idle if last_input is None else max(t - idle, last_input)
+        prev = t
+    if cur is not None and prev is not None:
+        gaps.append((cur, max(cur, prev)))
+    return gaps
 
 
 def _dt(s) -> datetime | None:

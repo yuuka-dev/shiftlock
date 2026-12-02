@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, date as Date
 
 from . import i18n as M
 from .plan import Plan, plans
-from .store import first_log_date, log_read, _read, Store, TICK_MIN, _write
+from .store import departures, first_log_date, log_read, _read, Store, TICK_MIN, _write
 from .timeutil import at, WD_JA
 
 
@@ -68,6 +68,54 @@ def confirm_since(store: Store, now: datetime) -> Date:
         st["confirm_since"] = (now.date() - timedelta(days=1)).isoformat()
         _write(store.p("state.json"), st)
     return Date.fromisoformat(st["confirm_since"])
+
+
+def shift_states(cfg: dict, store: Store, now: datetime, plan_by_day: dict[str, Plan]) -> dict[str, str]:
+    """乗務日 → 'yasumi'｜'planned'｜'worked'｜'unconfirmed'（レポートと睡眠の候補が同じ判定を使う）。
+    - yasumi: 休みの記録がある
+    - planned: 出庫の最終時刻がまだ来ていない
+    - worked: 出た記録がある／起きた記録があり okita_means_worked／未確認の扱いを始める前の日（confirm_since）
+    - unconfirmed: 本人の確認が無い日（出た前提で外出を除外する。レポートの表示は「出?」）"""
+    status = store.shift_status()
+    omw = bool(cfg.get("confirm", {}).get("okita_means_worked", True))
+    csince = confirm_since(store, now).isoformat()
+
+    def state(d: str, p: Plan) -> str:
+        st_ = status.get(d, {}).get("status")
+        if st_ == "yasumi":
+            return "yasumi"
+        if p.start_latest > now:
+            return "planned"
+        if st_ == "worked" or (st_ == "okita" and omw) or d < csince:
+            return "worked"
+        return "unconfirmed"
+    return {d: state(d, p) for d, p in plan_by_day.items()}
+
+
+def away_intervals(cfg: dict, store: Store, plan_by_day: dict[str, Plan], states: dict[str, str]) -> list[tuple[datetime, datetime]]:
+    """乗務で家にいない区間（worked・unconfirmed の乗務の 出発〜帰宅）。乗務日の古い順。
+    出発は『行ってきます』の時刻（state の at が events.log の shuppatsu 行と一致するとき。無ければ出発目安）、
+    帰宅は『ただいま』の記録（出発後 24 時間以内の最初のもの。無ければ翌朝 shift_end_earliest）。
+    履歴は events.log から読む（store.departures。取り消し・再記録に左右されへん。tick の shift_away と同じ読み方）"""
+    status = store.shift_status()
+    shift_end = cfg.get("shift_end_earliest", "07:00")
+    shuppatsu_at, kitaku_hist = departures(store)
+    kitaku_hist = kitaku_hist | {v["kitaku"] for v in status.values() if v.get("kitaku")}
+    kitakus = sorted(datetime.fromisoformat(k) for k in kitaku_hist)
+    away = []
+    for d in sorted(d for d, s in states.items() if s in ("worked", "unconfirmed")):
+        p = plan_by_day[d]
+        st_ = status.get(d, {})
+        dep = p.depart_target
+        if st_.get("status") == "worked" and st_.get("at") and (d, st_["at"]) in shuppatsu_at:
+            dep = datetime.fromisoformat(st_["at"])
+        home = at(Date.fromisoformat(d) + timedelta(days=1), shift_end)
+        for k in kitakus:
+            if dep < k <= dep + timedelta(hours=24):
+                home = k
+                break
+        away.append((dep, home))
+    return away
 
 
 def pick_unconfirmed(cfg: dict, store: Store, now: datetime) -> tuple[Plan | None, int]:
