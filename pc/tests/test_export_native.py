@@ -680,3 +680,16 @@ def test_sleep_span_vectors_cover_both_readings():
     assert {c["input"]["keep_holes"] for c in cases} == {False, True}
     for c in cases:
         assert all(s <= e for s, e in c["expect"]["gaps"]), c["name"]
+
+
+def test_sleep_page_keys_are_exported_in_both_langs():
+    """画面の「睡眠」ページの文（issue #22）。プレースホルダの名前は画面（SleepPage）が埋める名前と同じ"""
+    want = {"APP_NAV_SLEEP": set(), "APP_SLEEP_TITLE": set(), "APP_SLEEP_HINT": set(), "APP_SLEEP_NONE": set(),
+            "APP_SLEEP_ROW": {"start", "end", "dur"}, "APP_SLEEP_TOO_LONG": {"hours"},
+            "APP_BTN_SLEEP_YES": set(), "APP_BTN_SLEEP_EDIT": set(), "APP_BTN_SLEEP_NO": set(),
+            "APP_SLEEP_EDIT_START": set(), "APP_SLEEP_EDIT_END": set(), "APP_SLEEP_EDIT_RANGE": {"start", "end"}}
+    for lang in ex.LANGS:
+        msgs = ex.build_messages(lang)
+        for key, names in want.items():
+            assert key in msgs, f"{lang} {key}"
+            assert _placeholders(msgs[key]) == names, f"{lang} {key}"

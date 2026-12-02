@@ -665,6 +665,18 @@ APP_NEXT_HINT = "24 時間以内に始まる乗務を休みにするよ。「や
 APP_BTN_YASUMI_NEXT = "今日休む"
 APP_BTN_YASUMI_NEXT_PAID = "今日休む（有給）"
 APP_BTN_DERU = "やっぱ出る"
+APP_NAV_SLEEP = "睡眠"
+APP_SLEEP_TITLE = "寝てたかもしれない時間"
+APP_SLEEP_HINT = "PC を触っていなかった時間だよ。選んだものだけ睡眠の記録にする。"
+APP_SLEEP_NONE = "候補は無いよ。"
+APP_SLEEP_ROW = "{start} – {end}（{dur}）"
+APP_SLEEP_TOO_LONG = "{hours} 時間を超えているよ。時刻を直すと記録できる。"
+APP_BTN_SLEEP_YES = "睡眠にする"
+APP_BTN_SLEEP_EDIT = "時刻を直す"
+APP_BTN_SLEEP_NO = "ちがう"
+APP_SLEEP_EDIT_START = "寝た"
+APP_SLEEP_EDIT_END = "起きた"
+APP_SLEEP_EDIT_RANGE = "{start}〜{end} の中で選んでね。"
 
 # ================================================================ agent（ネイティブ版の常駐。native/shiftlock.Agent）
 # Python 側では使わず、tools/export_native.py が JSON に書き出す。トレイのメニュー・確認・知らせ。
