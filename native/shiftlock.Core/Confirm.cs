@@ -92,6 +92,78 @@ public static class Confirm
     }
 
     /// <summary>
+    /// 乗務日 → "yasumi"｜"planned"｜"worked"｜"unconfirmed"（confirm.shift_states．睡眠の候補が外出を除くのに使う）．
+    /// <list type="bullet">
+    /// <item>yasumi: 休みの記録がある</item>
+    /// <item>planned: 出庫の最終時刻がまだ来ていない</item>
+    /// <item>worked: 出た記録がある／起きた記録があり okita_means_worked／未確認の扱いを始める前の日</item>
+    /// <item>unconfirmed: 本人の確認が無い日（出た前提で外出を除く）</item>
+    /// </list>
+    /// 未確認の扱いを始めた日が無ければ state.json に書く（Unconfirmed と同じ）．
+    /// </summary>
+    public static Dictionary<string, string> ShiftStates(ShiftConfig cfg, Store store, DateTime now,
+        IReadOnlyDictionary<string, Plan> planByDay)
+    {
+        var status = store.ShiftStatus();
+        var okitaMeansWorked = JsonX.Truthy(cfg.Section("confirm")["okita_means_worked"]);
+        var since = Planner.DayKey(ConfirmSince(store, now));
+        var states = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (day, p) in planByDay)
+        {
+            var st = JsonX.Str((status[day] as JsonObject)?["status"]);
+            states[day] = st == "yasumi" ? "yasumi"
+                : p.StartLatest > now ? "planned"
+                : st == "worked" || (st == "okita" && okitaMeansWorked) || string.CompareOrdinal(day, since) < 0 ? "worked"
+                : "unconfirmed";
+        }
+        return states;
+    }
+
+    /// <summary>
+    /// 乗務で家にいない区間（worked・unconfirmed の乗務の 出発〜帰宅．confirm.away_intervals）．乗務日の古い順．
+    /// 出発は「行ってきます」の時刻（state の at が events.log の shuppatsu 行と一致するとき．無ければ出発目安），
+    /// 帰宅は「ただいま」の記録（出発後 24 時間以内の最初のもの．無ければ翌朝 shift_end_earliest）．
+    /// 履歴は events.log から読む（Store.Departures）．時刻として読めない記録は使わない．
+    /// </summary>
+    public static List<(DateTime Start, DateTime End)> AwayIntervals(ShiftConfig cfg, Store store,
+        IReadOnlyDictionary<string, Plan> planByDay, IReadOnlyDictionary<string, string> states)
+    {
+        var status = store.ShiftStatus();
+        var (shuppatsu, kitakuHistory) = store.Departures();
+        foreach (var (_, v) in status)
+        {
+            if (JsonX.Str((v as JsonObject)?["kitaku"]) is { Length: > 0 } k)
+            {
+                kitakuHistory.Add(k);
+            }
+        }
+        var kitakus = kitakuHistory.Select(TimeUtil.ParseIso).OfType<DateTime>().Order().ToList();
+        var away = new List<(DateTime Start, DateTime End)>();
+        foreach (var day in states.Where(s => s.Value is "worked" or "unconfirmed").Select(s => s.Key).Order(StringComparer.Ordinal))
+        {
+            var p = planByDay[day];
+            var me = status[day] as JsonObject;
+            var dep = p.DepartTarget;
+            if (JsonX.Str(me?["status"]) == "worked" && JsonX.Str(me?["at"]) is { Length: > 0 } at
+                && shuppatsu.Contains((day, at)) && TimeUtil.ParseIso(at) is { } left)
+            {
+                dep = left;
+            }
+            var home = ShiftEnd(cfg, Day(p));
+            foreach (var k in kitakus)
+            {
+                if (dep < k && k <= dep.AddHours(24))
+                {
+                    home = k;
+                    break;
+                }
+            }
+            away.Add((dep, home));
+        }
+        return away;
+    }
+
+    /// <summary>
     /// 未確認の扱いを始めた日（confirm.confirm_since）．無ければ前日を state.json に書く．
     /// それより前の乗務は従来どおり「出た」扱い（導入前の日が全部「出た？」にならないように）．
     /// </summary>

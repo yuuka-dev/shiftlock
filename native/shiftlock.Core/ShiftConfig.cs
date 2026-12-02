@@ -67,6 +67,7 @@ public sealed partial class ShiftConfig
          "report": {"closing_day": 20, "keep_months": 3},
          "confirm": {"mode": "ask", "lookback_days": 7, "home_activity_minutes": 60, "okita_means_worked": true},
          "absence": {"window_shifts": 24, "warn_at": 5},
+         "sleep_candidates": {"min_hours": 2, "lookback_days": 7},
          "enforce": {"action": "lock", "duration_hours": 2, "grace_minutes": 15, "relock_minutes": 5,
                      "max_runs": 6, "boot_grace_minutes": 15, "skip_if_remote": true},
          "apps": {"registered": {}, "active_input_minutes": 5, "active_cpu_percent": 5},
@@ -177,6 +178,67 @@ public sealed partial class ShiftConfig
             throw BadValue($"{section}.{key}", v);
         }
         return value;
+    }
+
+    /// <summary>睡眠の候補: さかのぼる日数の上限（見張りの記録を読む量を抑える）．</summary>
+    private const int SleepCandidateLookbackMax = 31;
+
+    /// <summary>睡眠の候補: 最短の長さの上限（時間．366 日ぶん）．これより大きい設定はここに丸める．</summary>
+    private const double SleepCandidateMinHoursMax = 24 * 366;
+
+    /// <summary>
+    /// 睡眠の候補にする無操作の最短の長さ（sleep_candidates.min_hours．sleepcand.candidate_settings）．
+    /// 壊れた値（数でない・0 以下・inf・nan）は既定の 2 時間．大きすぎる値は 366 日ぶんに丸める．
+    /// </summary>
+    public TimeSpan SleepCandidateMin
+    {
+        get
+        {
+            var hours = Math.Min(PositiveNumber(Section("sleep_candidates")["min_hours"], 2), SleepCandidateMinHoursMax);
+            // Python の timedelta(hours=x) と同じ丸め（マイクロ秒に，偶数丸め）
+            return TimeSpan.FromTicks((long)Math.Round(hours * 3_600_000_000d, MidpointRounding.ToEven) * 10);
+        }
+    }
+
+    /// <summary>
+    /// 睡眠の候補をさかのぼる日数（sleep_candidates.lookback_days）．壊れた値・1 未満は既定の 7．
+    /// 31・events.log の保存期間・見張りの記録の保存期間のいちばん小さい値まで（消えた記録の期間を「ずっと無操作」と読まないため）．
+    /// </summary>
+    public int SleepCandidateLookbackDays
+    {
+        get
+        {
+            var retention = Section("retention");
+            return (int)Math.Min(
+                Math.Min(WholeDays(Section("sleep_candidates")["lookback_days"], 7), SleepCandidateLookbackMax),
+                Math.Min(WholeDays(retention["events_keep_days"], 365), WholeDays(retention["log_keep_days"], 180)));
+        }
+    }
+
+    /// <summary>0 より大きい有限の数ならその値，そうでなければ fallback（文字列・真偽値・null・0 以下・inf・nan は壊れた値）．</summary>
+    private static double PositiveNumber(JsonNode? v, double fallback)
+    {
+        if (v?.GetValueKind() != JsonValueKind.Number)
+        {
+            return fallback;
+        }
+        double n;
+        try
+        {
+            n = v.GetValue<double>();
+        }
+        catch (Exception e) when (e is FormatException or OverflowException or InvalidOperationException)
+        {
+            return fallback;   // 桁の多すぎる数
+        }
+        return double.IsFinite(n) && n > 0 ? n : fallback;
+    }
+
+    /// <summary>1 以上の日数（小数は切り捨て）．1 未満・壊れた値は fallback．</summary>
+    private static double WholeDays(JsonNode? v, double fallback)
+    {
+        var n = PositiveNumber(v, fallback);
+        return n >= 1 ? Math.Floor(n) : fallback;
     }
 
     /// <summary>休みの例外日（日 → 理由）．手動がカレンダーより優先．</summary>

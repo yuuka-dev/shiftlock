@@ -126,6 +126,110 @@ public static class Usage
         return result;
     }
 
+    /// <summary>ログの 1 行が表す分数（store.TICK_MIN）．</summary>
+    private const int TickMinutes = 5;
+
+    /// <summary>これを超える idle は壊れた値（Windows の無操作の秒数は約 49.7 日で一周する）．</summary>
+    private const int IdleMaxSeconds = 60 * 86400;
+
+    /// <summary>
+    /// PC を触っていない区間（離席．usage._gaps_from_ticks）．ticks は見張りの記録の行（時刻順）．
+    /// away（乗務の外出区間）の中はゲームが起動していても idle だけで見る．gameIdle: ゲーム中でも入力がこれだけ無ければ離席（null なら無制限）．
+    /// 区間の端は t − idle（最後の入力の時刻）まで遡る．
+    /// <list type="bullet">
+    /// <item>keepHoles が偽（レポート）: 記録の穴（15 分を超えて行が無い）で区間を打ち切る</item>
+    /// <item>keepHoles が真（睡眠の候補）: 記録の穴（電源オフ・スリープで見張りが止まっていた間）も無操作として続ける．
+    /// 穴の直前が「触っている」行なら，その行の入力時刻（ゲーム中は行の時刻）から無操作が始まったとみなす．
+    /// 無操作の行の最後の入力（t − idle）が区間の開始より後なら，その間に入力があった → そこで区切る．
+    /// ゲームだけで「触っている」扱いだった行から始めた区間は，最後の入力まで遡る（入力で触っていたと分かっている時刻より前には戻さない）</item>
+    /// </list>
+    /// </summary>
+    public static List<(DateTime S, DateTime E)> GapsFromTicks(IReadOnlyList<(DateTime T, JsonObject Rec)> ticks,
+        IReadOnlyList<(DateTime Start, DateTime End)> away, TimeSpan? gameIdle, bool keepHoles = false)
+    {
+        var hole = TimeSpan.FromMinutes(TickMinutes * 3);
+        var reset = TimeSpan.FromMinutes(TickMinutes);
+        var gaps = new List<(DateTime S, DateTime E)>();
+        DateTime? cur = null;
+        DateTime? prev = null;
+        DateTime? prevAct = null;     // 直前の「触っている」行の時刻（区間の終わりと同じ式: ゲーム中は行の時刻，そうでなければ t − idle）
+        DateTime? lastInput = null;   // 入力で触っている（idle < reset）と分かった最後の入力時刻
+        foreach (var (t, rec) in ticks)
+        {
+            var idle = TimeSpan.FromSeconds(IdleSeconds(rec));
+            var game = JsonX.Truthy(rec["game"]) && !away.Any(a => a.Start <= t && t < a.End);
+            var input = t - idle;
+            if (prev is { } before && t - before > hole)
+            {
+                if (!keepHoles)
+                {
+                    if (cur is { } open)
+                    {
+                        gaps.Add((open, Later(open, before)));
+                        cur = null;
+                    }
+                }
+                else if (cur is null && prevAct is not null)
+                {
+                    cur = prevAct;
+                }
+            }
+            if (PcActive(idle, game, reset, gameIdle))
+            {
+                var end = game ? t : input;
+                if (cur is { } open)
+                {
+                    gaps.Add((open, Later(open, end)));
+                    cur = null;
+                }
+                prevAct = end;
+                if (idle < reset)
+                {
+                    lastInput = input;
+                }
+            }
+            else if (cur is not { } start)
+            {
+                cur = input;
+            }
+            else if (keepHoles && input > start)
+            {
+                gaps.Add((start, input));
+                cur = input;
+            }
+            else if (keepHoles && input < start)
+            {
+                cur = lastInput is { } known ? Later(input, known) : input;
+            }
+            prev = t;
+        }
+        if (cur is { } rest && prev is { } last)
+        {
+            gaps.Add((rest, Later(rest, last)));
+        }
+        return gaps;
+    }
+
+    /// <summary>
+    /// 見張りの記録の idle（最後の入力からの秒）．数として読めない・負・inf・nan・大きすぎる値は 0
+    /// （＝触っている扱い．離席を作らない側に倒す．usage._idle_seconds）．
+    /// </summary>
+    private static int IdleSeconds(JsonObject rec)
+    {
+        double? n;
+        try
+        {
+            n = rec.TryGetPropertyValue("idle", out var v) ? Py.Float(v) : 0;
+        }
+        catch (Exception e) when (e is FormatException or OverflowException or InvalidOperationException)
+        {
+            n = null;   // 桁の多すぎる数など
+        }
+        return n is { } seconds && double.IsFinite(seconds) && seconds >= 0 && seconds <= IdleMaxSeconds ? (int)seconds : 0;
+    }
+
+    private static DateTime Later(DateTime a, DateTime b) => a > b ? a : b;
+
     /// <summary>usage-pc.json の gaps の 1 件（[開始, 終了]）．形がおかしい・時刻が読めなければ null．</summary>
     internal static (DateTime S, DateTime E)? ReadGap(JsonNode? gap) =>
         gap is JsonArray { Count: 2 } pair
