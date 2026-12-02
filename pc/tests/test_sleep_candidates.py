@@ -67,6 +67,18 @@ def test_settings_defaults_and_broken_values():
     assert sl.candidate_settings(c) == (timedelta(hours=1.5), 3)
 
 
+def test_settings_huge_min_hours_is_capped():
+    """有限だが大きすぎる min_hours（timedelta にできない値）でも落ちない。上限（366 日ぶん）に丸める＝候補は実質出ない"""
+    for huge in (1e308, 10 ** 12, 24 * 366 + 1):
+        cp, c = free_env(sleep_candidates={"min_hours": huge})
+        assert sl.candidate_settings(c) == (timedelta(hours=24 * 366), 7)
+        store = sl.Store(cp)
+        _tick(store, "2026-11-30 23:20", 0); _tick(store, "2026-12-01 07:12", 120)
+        assert sl.sleep_candidates(c, store, dt("2026-12-01 07:30")) == []
+    _, c = free_env(sleep_candidates={"min_hours": 24 * 366})
+    assert sl.candidate_settings(c)[0] == timedelta(hours=24 * 366)
+
+
 def test_settings_lookback_is_clamped():
     _, c = env(sleep_candidates={"lookback_days": 10000})
     assert sl.candidate_settings(c)[1] == 31
@@ -267,7 +279,8 @@ def test_answered_pieces_and_broken_lines():
     cp, cfg = free_env(); store = sl.Store(cp); _overnight(store)
     P = "2026-11-30T23:20/2026-12-01T07:10"
     for memo in ("yes", "no こわれた app", "maybe " + P + " app", "no 2026-13-40T99:99/2026-12-01T07:10 app",
-                 "no 2026-12-01T07:10/2026-11-30T23:20 app", "no 2026-11-30/2026-12-01 app", ""):
+                 "no 2026-12-01T07:10/2026-11-30T23:20 app", "no 2026-11-30/2026-12-01 app", "",
+                 "no " + P, "yes " + P):                           # 出所が無い行も形が違う（data-format.md の形は 3 語）
         store.log_event("-", "sleep_cand", dt(NOW), memo)          # 壊れた行は無視
     assert sl.answered_pieces(store) == []
     assert len(sl.sleep_candidates(cfg, store, dt(NOW))) == 1

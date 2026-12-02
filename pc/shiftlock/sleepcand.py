@@ -22,6 +22,9 @@ from .usage import game_idle_limit, _gaps_from_ticks
 _LOOKBACK_MAX = 31   # さかのぼる日数の上限（見張りの記録を読む量を抑える）
 
 
+_MIN_HOURS_MAX = 24 * 366   # 最短の長さの上限（時間）。これより大きい設定はここに丸める
+
+
 def _positive(v, default: float) -> float:
     """0 より大きい有限の数ならその値、そうでなければ default（文字列・bool・None・0 以下・inf・nan は壊れた値）。"""
     if isinstance(v, bool) or not isinstance(v, (int, float)):
@@ -48,7 +51,8 @@ def candidate_settings(cfg: dict) -> tuple[timedelta, int]:
     dflt, ret_d = DEFAULTS["sleep_candidates"], DEFAULTS["retention"]
     ret = cfg.get("retention")
     ret = ret if isinstance(ret, dict) else {}
-    hours = _positive(sc.get("min_hours"), dflt["min_hours"])
+    # 有限でも大きすぎる値（1e308 など）は timedelta にできないので上限に丸める（候補は実質出なくなる＝本人が大きくした意図どおり）
+    hours = min(_positive(sc.get("min_hours"), dflt["min_hours"]), _MIN_HOURS_MAX)
     look = min(_days(sc.get("lookback_days"), dflt["lookback_days"]), _LOOKBACK_MAX,
                _days(ret.get("events_keep_days"), ret_d["events_keep_days"]),
                _days(ret.get("log_keep_days"), ret_d["log_keep_days"]))
@@ -69,7 +73,7 @@ def _answer_time(tok: str) -> datetime | None:
 
 def answered_pieces(store: Store) -> list[tuple[datetime, datetime]]:
     """答え済みのかけら。events.log の sleep_cand の行を上から読み、yes・no で足し、undo で同じかけらを外した残り（足した順）。
-    メモは『yes｜no｜undo <開始>/<終わり> <出所>』。形が違う行（語が違う・時刻が読めない・開始が終わり以降）は無視する。"""
+    メモは『yes｜no｜undo <開始>/<終わり> <出所>』。形が違う行（語が違う・出所が無い・時刻が読めない・開始が終わり以降）は無視する。"""
     try:
         lines = store.p("events.log").read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -80,7 +84,7 @@ def answered_pieces(store: Store) -> list[tuple[datetime, datetime]]:
         if len(parts) < 4 or parts[2] != "sleep_cand":
             continue
         toks = parts[3].split()
-        if len(toks) < 2 or toks[0] not in ("yes", "no", "undo"):
+        if len(toks) < 3 or toks[0] not in ("yes", "no", "undo"):   # 語・範囲・出所の 3 語（data-format.md）
             continue
         ends = toks[1].split("/")
         if len(ends) != 2:
