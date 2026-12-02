@@ -28,6 +28,7 @@
 
 ## 文体
 - ユーザー向け・Claude 向けの文面は `pc/shiftlock/i18n/` の言語ファイルに置く（コードに直書きしない）。既定は関西弁 `ja_kansai.py`、土台は標準語 `ja.py`。文を足すときは `ja.py`（標準語）と `ja_kansai.py`（関西弁。既存のメッセージに合わせる）の両方に同じ名前で足す。`inm.py`（淫夢語録）は Gemini が足すので触らなくてよい（無いキーは標準語で出る）。`inm.py` はリポジトリで配らない任意の言語（`.gitignore` で除外。コミットしない）。無い環境でも動く・テストが通ること
+- ネイティブ版は配らない言語を埋め込まない。`python3 pc/tools/export_native.py --optional inm --out <実行フォルダ>` で書き出した `messages.inm.json` を `shifts.json` と同じフォルダに置くと、標準語に重ねて読む（設計は [docs/superpowers/specs/2026-11-26-native-optional-lang-design.md](docs/superpowers/specs/2026-11-26-native-optional-lang-design.md)）。`messages.inm.json` はコミットしない。テストは合成の言語名（`zz`）と合成の文で書き、本物の語録を書き写さない
 
 ## ドキュメント
 - PC 版の仕様・ロジック（時刻の逆算、フェーズ、hook の入出力と処理順、tick、レポート）は [docs/pc-spec.md](docs/pc-spec.md)。動作を変えたらここも直す

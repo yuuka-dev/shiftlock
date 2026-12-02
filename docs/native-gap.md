@@ -382,7 +382,7 @@ D1（設計）は実装と並べて早めに始めてよい．hook（H1〜H3）�
 |---|---|---|
 | `pc/shiftlock/`（判断の本体）と `pc/tools/export_native.py`・`make_test_vectors.py` | Python 版が正で，テストベクタと文面の出どころ | 「正」を C# に移すと決めるまで．移すなら文面の元（`i18n/*.py`）の置き場所も決め直す |
 | `pc/tools/tick_once.py` | 本番のコピーでの突き合わせ | 同上 |
-| 任意の言語 `inm.py` | 書き出しの対象外（`LANGS` は `ja`・`ja_kansai` だけ）．`shl.exe` では使えない | 使い続けるなら，手元で書き出して読む仕組みが要る【未決】 |
+| 任意の言語 `inm.py` | 配らないので埋め込まない．手元で `python3 pc/tools/export_native.py --optional inm --out <実行フォルダ>` で `messages.inm.json` を書き出すと，ネイティブ版（`shl.exe`・画面・トレイ）が標準語に重ねて読む（issue #21．設計は [superpowers/specs/2026-11-26-native-optional-lang-design.md](superpowers/specs/2026-11-26-native-optional-lang-design.md)）．起動時間（`shl.exe help`．Windows の PowerShell から 30 回の中央値を 2 巡）: `lang: ja` は 23.4〜23.5 ms，外のファイル（209 キー・20 KB）を読む言語は 24.0〜24.3 ms【確認】．読む分は 1 ms 未満 | 文面の元（`inm.py`）が Python にある間．文面を直したら書き出し直す |
 
 実行フォルダで動くもの（`guard.ps1`・`*.cmd`・`shiftlock-profile.ps1`・hook の Python）は，Z1 で全部置き換わる．
 

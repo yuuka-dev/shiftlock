@@ -7,8 +7,15 @@
 使い方（リポジトリ直下で。WSL でも Windows でも同じ結果になる）:
     python3 pc/tools/export_native.py           書き出す
     python3 pc/tools/export_native.py --check   コミット済みの生成物と違えば終了コード 1（何も書かない）
+    python3 pc/tools/export_native.py --optional inm --out <フォルダ>
+                                                配らない言語（i18n.OPTIONAL_LANGS。手元に言語ファイルがあるときだけ）の
+                                                messages.<lang>.json を <フォルダ> に置く。リポジトリの中には書かない
 
 文面や Python 版の判断を足した・直したら書き出し直してコミットする（tests/test_export_native.py が古い生成物を見つける）。
+
+配らない言語の書き出し（--optional）は、言語ファイルが定義しているキーだけを持つ。ネイティブ版は shifts.json と同じフォルダの
+messages.<lang>.json を、標準語（ja）を土台にキー単位で重ねる（docs/superpowers/specs/2026-11-26-native-optional-lang-design.md）。
+ネイティブ版が重ねないキー（標準語に無い・形が違う・標準語の同じ文に無い {name} を使う）は書き出すが、標準エラーに警告を出す。
 
 形式:
 - messages.<lang>.json は {キー: 文字列 または {キー: 文字列}}。キーは名前順
@@ -21,7 +28,10 @@ from __future__ import annotations
 
 import argparse
 import copy
+import importlib
+import importlib.util
 import json
+import os
 import string
 import sys
 import tempfile
@@ -34,7 +44,7 @@ sys.path.insert(0, str(ROOT))
 import shiftlock as sl  # noqa: E402
 from shiftlock import i18n  # noqa: E402
 
-LANGS = ("ja", "ja_kansai")   # 書き出す言語（リポジトリで配る言語だけ。任意の言語は書き出さない）
+LANGS = ("ja", "ja_kansai")   # リポジトリに書き出す言語（配る言語だけ。任意の言語は --optional でリポジトリの外にだけ書く）
 SHARED = REPO / "native" / "shared"
 VECTORS = REPO / "docs" / "test-vectors"
 
@@ -82,11 +92,16 @@ def build_messages(lang: str) -> dict:
     before = i18n.LANG
     try:
         i18n.set_lang(lang)
-        words = {k: v for k, v in vars(i18n).items() if k.isupper() and _wanted(k)}
+        words = {k: v for k, v in vars(i18n).items() if k.isupper()}
     finally:
         i18n.set_lang(before)
+    return _select(words)
+
+
+def _select(words: dict) -> dict:
+    """words（{キー: 値}）をネイティブ版が使うキーに絞り、形を確かめて、名前順の {キー: 文字列 または {キー: 文字列}} にする。"""
     out = {}
-    for key in sorted(words):
+    for key in sorted(k for k in words if _wanted(k)):
         val = words[key]
         if isinstance(val, dict):
             out[key] = {}
@@ -97,6 +112,99 @@ def build_messages(lang: str) -> dict:
         else:
             out[key] = _check_template(key, val)
     return out
+
+
+# ---- 配らない言語（任意の言語）の書き出し ----
+
+def _names(template: str) -> set:
+    """文の中の {name} の名前。"""
+    return {name for _, name, _, _ in string.Formatter().parse(template) if name is not None}
+
+
+def _skip_reason(text: str, standard) -> str:
+    """ネイティブ版がこの文を重ねない理由（重ねるなら空文字列）。standard は標準語の同じ場所の値（無ければ None）。"""
+    if standard is None:
+        return "標準語の書き出しに無い"
+    if not isinstance(standard, str):
+        return "標準語では表（ここは文）"
+    extra = sorted(_names(text) - _names(standard))
+    if extra:
+        return "標準語の同じ文に無い名前 " + "・".join("{" + n + "}" for n in extra)
+    return ""
+
+
+def build_optional_messages(words: dict) -> tuple:
+    """配らない言語の言語ファイルが定義している words（{キー: 値}）から、書き出す中身と警告の行を返す。
+
+    中身は build_messages と同じ絞り方・同じ形の決まり（悪い形は ValueError）。標準語の文は混ぜない。
+    警告は、ネイティブ版（Messages.Load）が重ねずに標準語で出すキーを 1 行ずつ。書き出しには入れたままにする。
+    """
+    body = _select(words)
+    standard = build_messages("ja")
+    warns = []
+    for key, val in body.items():
+        if isinstance(val, dict):
+            base = standard.get(key)
+            if not isinstance(base, dict):
+                warns.append(f"{key}: " + ("標準語の書き出しに無い" if base is None else "標準語では文（ここは表）"))
+                continue
+            for sub, text in val.items():
+                reason = _skip_reason(text, base.get(sub))
+                if reason:
+                    warns.append(f"{key}.{sub}: {reason}")
+        else:
+            reason = _skip_reason(val, standard.get(key))
+            if reason:
+                warns.append(f"{key}: {reason}")
+    return body, warns
+
+
+def optional_words(lang: str) -> dict:
+    """配らない言語 lang の言語ファイルが定義しているキー（大文字の名前）だけを返す。標準語の文は混ぜない。
+    lang が i18n.OPTIONAL_LANGS に無い・言語ファイルが手元に無いときは ValueError。"""
+    if lang not in i18n.OPTIONAL_LANGS:
+        names = ", ".join(i18n.OPTIONAL_LANGS)
+        raise ValueError(f"--optional で書き出せるのは配らない言語だけ: {lang!r}（{names} のどれか）")
+    module = f"{i18n.__name__}.{lang}"
+    if importlib.util.find_spec(module) is None:
+        raise ValueError(f"言語ファイルが無い: pc/shiftlock/i18n/{lang}.py")
+    return {k: v for k, v in vars(importlib.import_module(module)).items() if k.isupper()}
+
+
+def write_optional(lang: str, out_dir) -> int:
+    """配らない言語 lang の messages.<lang>.json を out_dir に置く。終了コードを返す（0: 書いた、1: 書かなかった）。"""
+    out_dir = Path(out_dir).resolve()
+    if out_dir == REPO or REPO in out_dir.parents:
+        print(f"リポジトリの中には書かない（配らない言語）: {out_dir}", file=sys.stderr)
+        return 1
+    if not out_dir.is_dir():
+        print(f"フォルダが無い: {out_dir}", file=sys.stderr)
+        return 1
+    try:
+        body, warns = build_optional_messages(optional_words(lang))
+    except ValueError as e:
+        print(f"書き出せない: {e}", file=sys.stderr)
+        return 1
+    target = out_dir / f"messages.{lang}.json"
+    tmp = None
+    try:
+        # 同じフォルダの一時ファイルに書いてから置き換える（動いているネイティブ版に途中のファイルを読ませない）
+        with tempfile.NamedTemporaryFile(dir=out_dir, prefix=target.name + ".", suffix=".tmp", delete=False) as f:
+            tmp = Path(f.name)
+            f.write(render(body).encode("utf-8"))   # 改行を OS に合わせて変えさせない（LF のまま）
+        os.replace(tmp, target)
+    except OSError as e:
+        if tmp is not None:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        print(f"書けない: {target}（{e}）", file=sys.stderr)
+        return 1
+    print(f"書いた: {target}（{len(body)} キー）")
+    for line in warns:
+        print(f"警告（ネイティブ版では標準語になる）: {line}", file=sys.stderr)
+    return 0
 
 
 # ---- テストベクタ ----
@@ -1512,7 +1620,15 @@ def outputs() -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="ネイティブ版（native/）が読むファイルを Python 版から書き出す")
     ap.add_argument("--check", action="store_true", help="書き出さず、コミット済みの生成物と違えば終了コード 1")
+    ap.add_argument("--optional", metavar="LANG", help="配らない言語（inm など）の messages.<LANG>.json を --out のフォルダに置く")
+    ap.add_argument("--out", metavar="DIR", help="--optional の置き先（shifts.json のあるフォルダ。リポジトリの中は不可）")
     args = ap.parse_args(argv)
+    if (args.optional is None) != (args.out is None):
+        ap.error("--optional と --out は組で指定する")
+    if args.optional is not None:
+        if args.check:
+            ap.error("--check は --optional と一緒に使えない")
+        return write_optional(args.optional, args.out)
     stale = 0
     for path, text in outputs().items():
         data = text.encode("utf-8")
