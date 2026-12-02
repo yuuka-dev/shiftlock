@@ -290,7 +290,7 @@ public sealed class SleepCandidatesTests
     [Fact]
     public void LockedEventsLog_IsBusyNotEmpty()
     {
-        // events.log がほかのプロセスに掴まれて読めないとき，「記録なし」として進めない（候補も答えも StateBusyException）
+        // events.log がほかのプロセスに掴まれて読めないとき，「記録なし」として進めない（記録・答え・一覧のどれも StateBusyException）
         using var env = Open(new JsonObject
         {
             ["shifts.json"] = new JsonObject { ["lang"] = "ja", ["work_weekdays"] = new JsonArray() },
@@ -302,9 +302,8 @@ public sealed class SleepCandidatesTests
         {
             Assert.Throws<StateBusyException>(() => SleepLog.Marks(env.Cfg, env.Store));
             Assert.Throws<StateBusyException>(() => SleepCandidates.Answered(env.Store));
-            // 一覧は先に帰宅の履歴（Store.Departures．やり直しなしで読む既存の読み手）で IOException になる．どちらにしても空の一覧は返さない
-            var e = Assert.ThrowsAny<Exception>(() => SleepCandidates.List(env.Cfg, env.Store, now));
-            Assert.True(e is IOException or StateBusyException, e.GetType().Name);
+            // 一覧は先に帰宅の履歴（外出区間）を読む．そこも同じ扱いにする
+            Assert.Throws<StateBusyException>(() => SleepCandidates.List(env.Cfg, env.Store, now));
         }
         Assert.Single(SleepCandidates.List(env.Cfg, env.Store, now));   // 放したら読める
     }
