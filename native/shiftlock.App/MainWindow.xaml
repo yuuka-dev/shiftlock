@@ -45,6 +45,7 @@
                 <NavigationViewItem x:Name="NavNow" Icon="Home" />
                 <NavigationViewItem x:Name="NavSchedule" Icon="Calendar" />
                 <NavigationViewItem x:Name="NavReport" Icon="Flag" />
+                <NavigationViewItem x:Name="NavSleep" Icon="Clock" />
             </NavigationView.MenuItems>
             <Grid>
                 <Grid.RowDefinitions>
@@ -140,6 +141,9 @@
 
                 <!-- 事後報告（出た・休んだ）と，今日休む・やっぱ出る -->
                 <local:ReportPage x:Name="ReportPage" Grid.Row="1" Visibility="Collapsed" />
+
+                <!-- 寝てたかもしれない時間（選んだものだけ睡眠の記録にする） -->
+                <local:SleepPage x:Name="SleepPage" Grid.Row="1" Visibility="Collapsed" />
             </Grid>
         </NavigationView>
     </Grid>

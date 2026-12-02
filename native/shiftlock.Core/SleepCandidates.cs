@@ -12,6 +12,9 @@ public sealed record SleepCandidate(DateTime Start, DateTime End, DateTime Piece
 /// <summary>答えの結果．Added は足した記録（既にあって足さなかった分は入れない＝取り消しの相手）．</summary>
 public sealed record SleepAnswer(bool Ok, string Text, IReadOnlyList<(DateTime T, string Kind)> Added);
 
+/// <summary>画面が覚える「取り消す」の相手: 直前に成功した答えのかけらと，その答えが足した記録（「ちがう」なら空）．</summary>
+public sealed record SleepUndo((DateTime S, DateTime E) Piece, IReadOnlyList<(DateTime T, string Kind)> Added);
+
 /// <summary>
 /// 睡眠の候補（PC を触っていなかった時間から出す「寝てたかもしれない時間」．pc/shiftlock/sleepcand.py，pc-spec §6.6，issue #22）．
 /// 出すのは候補だけ．睡眠の記録（events.log の neru / okita）になるのは，本人が画面で選んだものだけ．
@@ -110,7 +113,7 @@ public static partial class SleepCandidates
         {
             return Refuse(m["SLEEPCAND_STALE"]);
         }
-        if (!(piece.S <= start && start < end && end <= piece.E))
+        if (!InRange(piece, start, end))
         {
             var (a, b) = Span(piece.S, piece.E);
             return Refuse(m.Format("SLEEPCAND_BAD_RANGE", ("start", a), ("end", b)));
@@ -140,6 +143,33 @@ public static partial class SleepCandidates
         return new SleepAnswer(true, m.Format("SLEEPCAND_RECORDED", ("start", from), ("end", to),
             ("dur", TimeUtil.FmtDur(pair.Okita.Value - pair.Neru.Value, m))), added);
     }
+
+    /// <summary>
+    /// 候補 c を start〜end で記録できる形か（画面が「睡眠にする」を押せるかを先に確かめる用）．
+    /// Accept の「時刻がかけらの中で，寝た時刻が起きた時刻より前」「24 時間以内」と同じ条件（秒は切り捨ててから比べる）．
+    /// かけらが今も候補にあるか・まだ来ていない時刻でないかは，押したときに Accept が確かめる．
+    /// </summary>
+    public static bool CanRecord(SleepCandidate c, DateTime start, DateTime end)
+    {
+        (start, end) = (SleepLog.Floor(start), SleepLog.Floor(end));
+        return InRange((c.PieceStart, c.PieceEnd), start, end) && end - start <= PairMax;
+    }
+
+    /// <summary>
+    /// 答え（Accept・Dismiss）か取り消し（Undo）の結果を受けて，画面が次に覚える「取り消す」の相手．
+    /// <list type="bullet">
+    /// <item>答えが成功した → その答え（前に覚えていたものは置き換える）</item>
+    /// <item>答えが断られた（古い行を押した，など）→ 前のまま（前の答えはまだ取り消せる）</item>
+    /// <item>取り消しをした → 忘れる（成功なら相手はもう無い．断られたなら，ほかの書き手がもう取り消している）</item>
+    /// </list>
+    /// </summary>
+    public static SleepUndo? UndoAfter(SleepUndo? before, (DateTime S, DateTime E) piece, SleepAnswer answer, bool wasUndo) =>
+        wasUndo ? null
+        : answer.Ok ? new SleepUndo(piece, answer.Added)
+        : before;
+
+    private static bool InRange((DateTime S, DateTime E) piece, DateTime start, DateTime end) =>
+        piece.S <= start && start < end && end <= piece.E;
 
     /// <summary>ちがう（睡眠にしない．sleepcand.dismiss_candidate）．答えの印 sleep_cand の no だけ書く．かけらが今の候補に無ければ断る．</summary>
     public static SleepAnswer Dismiss(ShiftConfig cfg, Store store, Messages m, DateTime now,

@@ -187,6 +187,106 @@ public sealed class SleepCandidatesTests
         Assert.Equal([(T("2026-12-09T23:20"), T("2026-12-10T07:10")), (T("2026-12-08T23:00"), T("2026-12-09T07:00"))], answered);
     }
 
+    [Theory]
+    [InlineData("2026-12-09T23:20", "2026-12-10T07:10", true)]    // かけらの両端
+    [InlineData("2026-12-10T02:00", "2026-12-10T07:00", true)]    // 中で直した
+    [InlineData("2026-12-09T23:19", "2026-12-10T07:10", false)]   // 範囲の外（前）
+    [InlineData("2026-12-09T23:20", "2026-12-10T07:11", false)]   // 範囲の外（後）
+    [InlineData("2026-12-10T07:10", "2026-12-09T23:20", false)]   // 逆
+    [InlineData("2026-12-10T02:00", "2026-12-10T02:00", false)]   // 長さ 0
+    [InlineData("2026-12-10T02:00:59", "2026-12-10T02:01:10", true)]   // 秒は切り捨ててから比べる
+    public void CanRecord_SameChecksAsAccept(string start, string end, bool expected)
+    {
+        var c = new SleepCandidate(T("2026-12-09T23:20"), T("2026-12-10T07:10"), T("2026-12-09T23:20"), T("2026-12-10T07:10"), false);
+
+        Assert.Equal(expected, SleepCandidates.CanRecord(c, T(start), T(end)));
+    }
+
+    [Theory]
+    [InlineData("2026-12-07T22:00", true)]    // ちょうど 24 時間
+    [InlineData("2026-12-07T22:01", false)]   // 24 時間 1 分
+    public void CanRecord_LimitsTheLength(string end, bool expected)
+    {
+        var c = new SleepCandidate(T("2026-12-06T22:00"), T("2026-12-09T22:00"), T("2026-12-06T22:00"), T("2026-12-09T22:00"), true);
+
+        Assert.Equal(expected, SleepCandidates.CanRecord(c, T("2026-12-06T22:00"), T(end)));
+    }
+
+    // ---- 画面が覚える「取り消す」の相手
+
+    private static readonly (DateTime S, DateTime E) NightPiece = (T("2026-12-09T23:20"), T("2026-12-10T07:10"));
+    private static readonly (DateTime S, DateTime E) OtherPiece = (T("2026-12-08T22:00"), T("2026-12-09T06:00"));
+
+    private static SleepAnswer Ok(params (DateTime T, string Kind)[] added) => new(true, "記録した", added);
+
+    private static SleepAnswer Refused() => new(false, "候補が変わった", []);
+
+    [Fact]
+    public void UndoAfter_SuccessfulAnswerIsRemembered()
+    {
+        var added = new[] { (NightPiece.S, "neru"), (NightPiece.E, "okita") };
+
+        var accepted = SleepCandidates.UndoAfter(null, NightPiece, Ok(added), wasUndo: false);
+        var dismissed = SleepCandidates.UndoAfter(accepted, OtherPiece, Ok(), wasUndo: false);
+
+        Assert.Equal(NightPiece, accepted!.Piece);
+        Assert.Equal(added, accepted.Added);
+        Assert.Equal(OtherPiece, dismissed!.Piece);   // 次の答えが成功したら，そちらに置き換わる
+        Assert.Empty(dismissed.Added);
+    }
+
+    [Fact]
+    public void UndoAfter_RefusedAnswerKeepsThePreviousOne()
+    {
+        // 「睡眠にする」が成功したあと，別の行の答えが断られても（古い行を押した，など），前の答えは取り消せるまま
+        var before = SleepCandidates.UndoAfter(null, NightPiece, Ok((NightPiece.S, "neru")), wasUndo: false);
+
+        var after = SleepCandidates.UndoAfter(before, OtherPiece, Refused(), wasUndo: false);
+
+        Assert.Same(before, after);
+    }
+
+    [Theory]
+    [InlineData(true)]    // 取り消せた → もう相手は無い
+    [InlineData(false)]   // 取り消す答えが無かった（ほかの書き手がもう取り消した） → 覚えていても使えない
+    public void UndoAfter_UndoForgets(bool ok)
+    {
+        var before = SleepCandidates.UndoAfter(null, NightPiece, Ok(), wasUndo: false);
+
+        Assert.Null(SleepCandidates.UndoAfter(before, NightPiece, ok ? Ok() : Refused(), wasUndo: true));
+    }
+
+    // ---- 既存の読み手・読めないとき
+
+    [Fact]
+    public void ExistingReaders_IgnoreSleepCandLines()
+    {
+        // 「睡眠にする」の後のフォルダと，そこから sleep_cand の行だけを抜いたフォルダで，既存の読み手の結果が同じ
+        const string pc = "{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n";
+        JsonObject Files(string? events) => new()
+        {
+            ["shifts.json"] = JsonNode.Parse(Thu),
+            ["state.json"] = """{"confirm_since":"2026-12-01"}""",
+            ["log/pc-2026-12.jsonl"] = pc,
+            ["events.log"] = events ?? "2026-12-09T16:10\t2026-12-09\tworked\tshuppatsu\n2026-12-10T06:50\t2026-12-09\tkitaku\tapp 2026-12-10T06:50\n",
+        };
+        var now = T("2026-12-10T07:30");
+        using var env = Open(Files(null));
+        var piece = SleepCandidates.Pieces(env.Cfg, env.Store, now).Single();
+        Assert.True(SleepCandidates.Accept(env.Cfg, env.Store, env.Cfg.Msg, now, piece, piece.S, piece.E).Ok);
+        var lines = File.ReadAllText(env.Folder.P("events.log")).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var kept = lines.Where(line => line.Split('\t')[2] != "sleep_cand").ToArray();
+        Assert.Equal(lines.Length - 1, kept.Length);
+        using var plain = Open(Files(string.Concat(kept.Select(line => line + "\n"))));
+
+        Assert.Equal(SleepLog.Marks(plain.Cfg, plain.Store), SleepLog.Marks(env.Cfg, env.Store));
+        var (shuppatsu, kitaku) = env.Store.Departures();
+        var (shuppatsu2, kitaku2) = plain.Store.Departures();
+        Assert.True(shuppatsu.SetEquals(shuppatsu2) && kitaku.SetEquals(kitaku2));
+        Assert.Equal(Confirm.Unconfirmed(plain.Cfg, plain.Store, now, includeAsked: true), Confirm.Unconfirmed(env.Cfg, env.Store, now, includeAsked: true));
+        Assert.Equal(Commands.StatusText(plain.Cfg, plain.Store, plain.Cfg.Msg, now), Commands.StatusText(env.Cfg, env.Store, env.Cfg.Msg, now));
+    }
+
     [Fact]
     public void LockedEventsLog_IsBusyNotEmpty()
     {
