@@ -266,7 +266,7 @@ Python／PS1 版（`pc/`）にあって C# 版（`native/`）に無い機能を�
 | S1 | `shl.exe` の骨組み | 引数の解釈（`--config`．無ければ `SHIFTLOCK_DIR` → 既定のフォルダ），UTF-8 での出力，終了コードの決まり，`help`．AOT の発行と起動時間の計測（空の `hook` で） | — | `CLI_` | — |
 | S2 | 見るだけのコマンド | `status`・`yotei`・`day list`・`kakunin` | `commands.json`: `status_text`・`schedule_text`・`kakunin_text` | `STATUS_`，`DAYS_` と `CONFIRM_` の残り | S1 |
 | S3 | 記録のコマンド | `okita`・`neru`・`itte`（引数なし），`yasumi`・`deru`（日付なし＝`cmd_keyword`，日付つき＝`LateReport.Report`，有給の印），`day off\|work\|rm` | `commands.json` に `cmd_keyword`・`late_report`（`via="shl"`）・`days_set` | `CMD_`，`RECORDS_` の残り | S1 |
-| S4 | あとから睡眠を足す | `okita <時刻>`・`neru <時刻>`・取り消し（`sleeplog.record_sleep`） | `sleeplog.json` | `SLEEP_` | S3 |
+| S4 | あとから睡眠を足す | `okita <時刻>`・`neru <時刻>`・取り消し（`sleeplog.record_sleep`）．読む側（`sleep_marks`・`sleep_sessions`）は済み（#22．§5.4 の「S4a の結果」）．残りは書く側 | `sleeplog.json`（読む側は `sleep.json` の `marks`） | `SLEEP_` | S3 |
 | S5 | 入口だけのコマンド | `sync`（`force`）・`cleanup`・`kaijo`（＝`enforce release`．予約済みシャットダウンの中止も） | `release` は既存．`cleanup` の表示の形を決めて足す | 無し（`CAL_`・`ENFORCE_RELEASED` は書き出し済み） | S1 |
 | S6 | 設定を書く土台とアプリの登録 | `shifts.json` の保存（`save_raw` と同じ形式）．`app add\|remove\|list`，`app limit remove\|exclude\|list` | `apps.json`（結果の文・終了コード・保存後の `shifts.json`） | `APPS_` | S1 |
 | E1 | 強制モード：同意の要らない側 | `enforce status`・`off`・`release`・`resume`（§3.2） | `enforce-cli.json`: 4 つの返事と，`state.json`・`events.log`・`STOP.txt` | `ENFORCE_STATUS_*`・`ENFORCE_STATE_*`・`ENFORCE_OFF_*`・`ENFORCE_RESUME*` | S1，S0 |
@@ -279,7 +279,7 @@ Python／PS1 版（`pc/`）にあって C# 版（`native/`）に無い機能を�
 | R2 | レポート：HTML | `render_report`．HTML の全文を Python 版と一致させる（§7 の 3） | `report-html.json`（集計の結果 → HTML の全文） | `REPORT_` | R1 |
 | R3 | レポート：入口 | `report`（`--days`・`--period`・`--auto`・`--out`），PDF（Edge のヘッドレス），開く，週 1 回の自動実行（Agent の予定に足す【推測】） | — | — | R2 |
 | U1 | 画面：予定と報告 | 予定の表（28 日），例外日の追加・取り消し，未確認の乗務の一覧と「出た／休んだ」（有給の印），今日休む・やっぱ出る | — | 画面用の文（`APP_`） | S2，S3 |
-| U2 | 画面：睡眠の追記 | あとから「ねる」「おきた」の時刻を足す・消す | — | `APP_` | S4 |
+| U2 | 画面：睡眠の追記 | あとから「ねる」「おきた」の時刻を足す・消す．「睡眠」ページ（#22．睡眠の候補を選んで記録する）に足す | — | `APP_` | S4 |
 | U3 | 画面：アプリ | 時間を測るアプリの登録，減速の対象から外す・一覧．同期・掃除のボタン | — | `APP_` | S5，S6 |
 | D1 | 設計：画面での同意 | §3.5．設計書を書き，本人の承認をもらう．`CLAUDE.md` の「絶対」の 1 行目と §4 の「画面」の行を直す | — | — | — |
 | U4 | 画面：強制モード | 状態，宣言，取り消し，再開，範囲を広げる操作（対象に足す・外したゲームを戻す）．解除はトレイのまま | 画面の同意の分岐（D1 で決めた入力） | D1 しだい | D1，E2，E3 |
@@ -309,6 +309,7 @@ D1（設計）は実装と並べて早めに始めてよい．hook（H1〜H3）�
 | S3 | 済み（2026-11-25） | 下の「S3 の結果」 |
 | U1a | 済み（2026-11-25） | 下の「U1a の結果」．U1 を 2 本に割った前半 |
 | U1b | 済み（2026-11-25） | 下の「U1b の結果」．U1 の後半 |
+| S4a | 済み（2026-12-02） | 下の「S4a の結果」．S4 のうち読む側と，睡眠の候補の判断（issue #22） |
 
 **S1 の結果**（合成の設定のフォルダで．本番のフォルダには向けていない）
 
@@ -347,6 +348,17 @@ D1（設計）は実装と並べて早めに始めてよい．hook（H1〜H3）�
 - 時刻つきの `okita <時刻>`・`neru <時刻>` は S4．それまでは「まだ無い」で 1（何も書かない）．
 - Python 版との違い（S1・S2 の分に加えて）: `itte` に余分な引数があれば断る／`day off|work|rm` の日付が読めないときは `CMD_BAD_DATE` を標準エラーに出して 1（Python 版はトレースバック）／日付が読めないときの理由の文（`{err}`）は C# の文（Python 版は Python の例外の文）／`state.json`・`days.json` が JSON として読めない・掴まれているときは `SHL_STATE_BUSY` で 1 にして書き直さない（Python 版は空として書き直す）／全角の数字の日付（`１２／９`）は読めない（Python 版は読める）【未決】．
 - 今月の休みの回数は「いまの月」で数えるので，年始に去年の 12 月を事後報告すると「0 回目」と出る（Python 版と同じ．ベクタに入っている）【未決】．
+
+**S4a の結果**（睡眠の記録を読む側と，睡眠の候補．issue #22．合成の設定のフォルダで）
+
+- Core に足したもの: `SleepLog`（`Marks`・`Sessions`＝`sleeplog.sleep_marks`・`sleep_sessions`），`Usage.GapsFromTicks`（`usage._gaps_from_ticks`），`Confirm.ShiftStates`・`AwayIntervals`（`confirm.shift_states`・`away_intervals`），`ShiftConfig.SleepCandidateMin`・`SleepCandidateLookbackDays`（`sleepcand.candidate_settings`），`SleepCandidates`（`Answered`・`Pieces`・`List`・`Accept`・`Dismiss`・`Undo`＝`sleepcand.py`）．仕様は `docs/pc-spec.md` §6.6．
+- Python 版と同じ結果になることを `docs/test-vectors/sleep.json` で確かめている: `marks` 37 件（記録の読み方と組み方），`settings` 19 件，`spans` 21 件（無操作区間），`candidates` 41 件（かけら・一覧・読んだ後の `state.json`），`answers` 20 件（各ステップの成否・返事・足した記録，終わった後の `events.log`（バイト単位）・睡眠の記録・一覧・`state.json`）【確認】．
+- 書くのは `events.log` だけ（`neru`／`okita` の `late app`・`clear app` と，答えの印 `sleep_cand`）．一覧を読むとき，未確認の扱いを始めた日（`confirm_since`）が無ければ `state.json` に書く（`shl status`・`kakunin` と同じ）．見張りの記録が 1 行も無ければ何も書かない．
+- 入口はまだ無い（画面の「睡眠」ページで足す．`shl.exe` には一覧のコマンドを作らない）．通知・トレイ・hook には出さない．
+- NativeAOT の発行（`dotnet publish native/shl -c Release`）は警告なし【確認】．ただし `shl.exe` から届かないコード（`SleepLog`・`SleepCandidates`）は発行では調べられていない【未確認】．
+- 書き出す文面に `SLEEPCAND_` を足した．
+- S4 の残り: 書く側（`record_sleep`．`shl okita <時刻>`・`neru <時刻>`・取消）と `SLEEP_` の文面．
+- Python 版との違い（ベクタに無い）: `events.log` が掴まれていて読めないときは `StateBusyException`（Python 版は空として読む）／全角の数字で書かれたメモの時刻（`okita` のメモの終わり，`sleep_cand` の範囲）は読まない（Python 版は読む．メモを書くのはこのソフトだけで半角しか書かない）／`state.json` の帰宅の時刻が読めない記録は飛ばす（Python 版は例外で落ちる）．
 
 **U1a の結果**（U1 を 2 本に割った．U1a＝画面の枠・28 日の表・例外日，U1b＝未確認の乗務の報告・今日休む・やっぱ出る．2026-11-25 本人決定）
 

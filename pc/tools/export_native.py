@@ -59,7 +59,8 @@ EXACT = ("PREFIX", "INTENT_LABEL", "INTENT_LABEL_SEP",
          "ENFORCE_RUN", "ENFORCE_RELEASED", "ENFORCE_RELEASE_ALREADY")
 PREFIXES = ("TIME_DUR_", "RECORDS_KITAKU", "RECORDS_NERU", "RECORDS_OKITA", "RECORDS_SHUPPATSU", "RECORDS_UNDO_",
             "CONFIG_", "APP_", "AGENT_", "CLI_", "SHL_", "STATUS_", "DAYS_", "CONFIRM_",
-            "PHASE_", "AUTOWAKE_", "RECORDS_LATE_", "RECORDS_PAID_", "ABSENCE_", "NOTIFY_", "TICK_", "CAL_")
+            "PHASE_", "AUTOWAKE_", "RECORDS_LATE_", "RECORDS_PAID_", "ABSENCE_", "NOTIFY_", "TICK_", "CAL_",
+            "SLEEPCAND_")
 SKIP_SUFFIX = "_CTX"   # Claude 向けの文（hook が使う）。ネイティブ版は使わない
 
 
@@ -1562,6 +1563,468 @@ def _days_set_rows() -> list:
     ]
 
 
+# ---- 睡眠の記録と候補（sleep.json。pc-spec §6.5・§6.6）----
+# marks:      input {}。expect {"marks": [[時刻, 種類], ...], "sessions": [{"neru": 時刻｜null, "okita": 時刻｜null}, ...]}
+# settings:   input {}。expect {"min_seconds": 候補にする最短の長さ（秒）, "lookback_days": さかのぼる日数}
+# spans:      input {"keep_holes", "game_idle_minutes": 数｜null（無制限）, "away": [[開始, 終わり], ...],
+#                    "rows": [見張りの記録の行 {"t", "idle", "game"}, ...]}。expect {"gaps": [[開始, 終わり], ...]}（秒まで）
+# candidates: input {"now"}。expect {"pieces": [[開始, 終わり], ...], "candidates": [...], "state": state.json｜null}
+# answers:    input {"steps": [{"op": "accept"｜"dismiss"｜"undo", "now", "piece": [開始, 終わり], "start"?, "end"?, "added"?}, ...]}
+#             accept の start・end は無ければかけらの両端。undo の added は、書いてあればそれ、無ければ画面と同じく
+#             「直前に成功した答えが足した記録」（accept の added。dismiss・undo の後は空）
+#             expect {"results": [{"ok", "text", "added"?}, ...], "events": [行, ...], "marks": [...],
+#                     "candidates": [...最後の now での一覧], "state": state.json｜null}
+
+def _iso_s(t: datetime) -> str:
+    return t.isoformat(timespec="seconds")
+
+
+def _ev(*rows) -> dict:
+    """events.log。rows: (時刻, 乗務日, 種類, メモ) か、そのまま書く 1 行の文字列。"""
+    return {"events.log": "".join((r if isinstance(r, str) else "\t".join(r)) + "\n" for r in rows)}
+
+
+def _late(*marks) -> dict:
+    """後から足した睡眠の記録（record_sleep が書く形）。marks: (時刻, 'neru'｜'okita')"""
+    return _ev(*[(t, "-", k, "late shl") for t, k in marks])
+
+
+def _pc(*rows) -> dict:
+    """見張りの記録（log/pc-YYYY-MM.jsonl。月ごとのファイル）。rows: (時刻, idle) か (時刻, idle, game)。時刻は分までなら :00 を足す。"""
+    files: dict = {}
+    for row in rows:
+        t, idle, game = (*row, 0)[:3]
+        t = t if len(t) > 16 else t + ":00"
+        name = f"log/pc-{t[:7]}.jsonl"
+        files[name] = files.get(name, "") + json.dumps({"t": t, "idle": idle, "game": game}) + "\n"
+    return files
+
+
+def _prompts(*stamps, kind="p") -> dict:
+    """Claude へのプロンプトの記録（log/claude-YYYY-MM.jsonl）。"""
+    files: dict = {}
+    for t in stamps:
+        name = f"log/claude-{t[:7]}.jsonl"
+        files[name] = files.get(name, "") + json.dumps({"t": t + ":00", "k": kind}) + "\n"
+    return files
+
+
+def _marks_list(marks) -> list:
+    return [[_iso(t), k] for t, k in marks]
+
+
+def _expect_sleep_marks(cfg, store, inp) -> dict:
+    marks = sl.sleep_marks(cfg, store)
+    return {"marks": _marks_list(marks),
+            "sessions": [{k: _iso(v) if v else None for k, v in s.items()} for s in sl.sleep_sessions(marks)]}
+
+
+def _sleep_marks_rows() -> list:
+    """乗務日は 2026-12-02（水）ほか。乗務のない日（土日）の行は乗務日が -。"""
+    b = {"shifts.json": _base()}
+    m = {"shifts.json": _base(mood_file=DIR_MARK + "/mood.csv")}
+    d2, d3, d4 = "2026-12-02", "2026-12-03", "2026-12-04"
+
+    def mood(*lines):
+        return {"mood.csv": "".join(ln + "\n" for ln in lines)}
+
+    def row(name, *files):
+        merged: dict = {}
+        for f in files:
+            merged.update(f)
+        return (name, merged, {})
+
+    return [
+        row("記録が無い（events.log も mood.csv も無い）", b),
+        row("乗務日: sleep_at はメモの時刻、okita はメモの終わりの時刻", b,
+            _ev((f"{d2}T08:00", d2, "sleep_at", f"claude {d2}T08:00"), (f"{d2}T13:00", d2, "okita", "neru 08:00-13:00"))),
+        row("聞き返しで行の時刻が遅れていても、メモの時刻で読む", b,
+            _ev((f"{d2}T08:20", d2, "sleep_at", f"claude {d2}T07:55"), (f"{d2}T13:20", d2, "okita", "neru 07:55-13:05"))),
+        row("乗務のない日（free-day）は行の時刻", b,
+            _ev(("2026-12-05T23:00", "-", "neru", "free-day"), ("2026-12-06T08:30", "-", "okita", "free-day"))),
+        row("行の時刻の秒は切り捨てる。CRLF の行も読む", b,
+            {"events.log": "2026-12-05T23:00:45\t-\tneru\tfree-day\r\n2026-12-06T08:30:59\t-\tokita\tfree-day\r\n"}),
+        row("今のなし（undo）: 同じ乗務日の直前の同じ種類を戻す", b,
+            _ev((f"{d2}T08:00", d2, "sleep_at", f"claude {d2}T08:00"), (f"{d2}T13:00", d2, "okita", "neru 08:00-13:00"),
+                (f"{d4}T07:05", d4, "sleep_at", f"claude {d4}T07:05"), (f"{d4}T07:06", d4, "undo", "neru"))),
+        row("今のなし: 起きた を戻す", b,
+            _ev((f"{d2}T08:00", d2, "sleep_at", f"claude {d2}T08:00"), (f"{d2}T13:00", d2, "okita", "neru 08:00-13:00"),
+                (f"{d2}T13:05", d2, "undo", "okita"))),
+        row("今のなし: 乗務のない日（乗務日が -）", b,
+            _ev(("2026-12-05T23:00", "-", "neru", "free-day"), ("2026-12-05T23:01", "-", "undo", "neru"))),
+        row("今のなし: メモがカンマ区切り（寝た と 起きた の両方を戻す）", b,
+            _ev((f"{d2}T08:00", d2, "sleep_at", f"claude {d2}T08:00"), (f"{d2}T08:01", d2, "okita", ""),
+                (f"{d2}T08:02", d2, "undo", "neru,okita"))),
+        row("今のなし: ちょうど 80 分前の記録は戻す", b,
+            _ev((f"{d2}T10:00", d2, "okita", ""), (f"{d2}T11:20", d2, "undo", "okita"))),
+        row("今のなし: 81 分前の記録は戻さない（記録されなかった発言への 今のなし）", b,
+            _ev((f"{d2}T10:00", d2, "okita", ""), (f"{d2}T11:21", d2, "undo", "okita"))),
+        row("今のなし: 見るのは直前の 1 件だけ（古ければ、その前の記録も戻さない）", b,
+            _ev((f"{d2}T08:00", d2, "okita", ""), (f"{d2}T09:00", d2, "okita", ""), (f"{d2}T09:30", d2, "undo", "okita"),
+                (f"{d2}T09:40", d2, "undo", "okita"))),
+        row("今のなし: 別の乗務日・別の種類の記録は戻さない", b,
+            _ev((f"{d2}T10:00", d2, "okita", ""), (f"{d3}T10:10", d3, "undo", "okita"), (f"{d2}T10:20", d2, "undo", "neru"))),
+        row("今のなし: 行より後の時刻の記録は戻さない（時計が戻った）", b,
+            _ev((f"{d2}T10:00", d2, "okita", ""), (f"{d2}T09:50", d2, "undo", "okita"))),
+        row("今のなし: 後から足した記録（late）は対象外", b,
+            _ev(("2026-12-05T23:00", "-", "neru", "late shl"), ("2026-12-05T23:10", "-", "undo", "neru"))),
+        row("今のなし: 同じ分の iPhone の記録は残る", m, mood("2026-12-05 23:00,neru,"),
+            _ev(("2026-12-05T23:00", "-", "neru", "free-day"), ("2026-12-05T23:01", "-", "undo", "neru"))),
+        row("今のなし: iPhone から取り込んだ行（メモが phone）は対象外", b,
+            _ev((f"{d2}T13:05", d2, "okita", "phone 08:10-13:05"), (f"{d2}T13:10", d2, "undo", "okita"))),
+        row("自動の 起きた（メモが auto）は数えない", b,
+            _ev((f"{d2}T14:00", d2, "okita", "auto 08:00-14:00"), (f"{d3}T15:00", d3, "okita", ""))),
+        row("取消（clear）: 同じ時刻・同じ種類を消す。iPhone の分も消える", m,
+            mood("2026-12-05 23:00,neru,", "2026-12-06 07:00,okita,"),
+            _ev(("2026-12-06T22:00", "-", "neru", "late shl"), ("2026-12-06T22:00", "-", "neru", "clear shl"),
+                ("2026-12-05T23:00", "-", "neru", "clear shl"))),
+        row("取消のあとの入れ直し（late）は有効", b,
+            _ev(("2026-12-06T22:00", "-", "neru", "late shl"), ("2026-12-06T22:00", "-", "neru", "clear shl"),
+                ("2026-12-06T22:00", "-", "neru", "late shl"))),
+        row("取消のあとに取り込まれた iPhone の行（メモが phone）は戻さない", b,
+            _ev((f"{d2}T13:05", d2, "okita", "phone 08:10-13:05"), (f"{d2}T13:05", d2, "okita", "clear shl"),
+                (f"{d2}T13:05", d2, "okita", "phone 08:10-13:05"))),
+        row("取消のあとの Claude への発言は有効（そのあとの iPhone の行も数える）", b,
+            _ev((f"{d2}T13:05", d2, "okita", "clear shl"), (f"{d2}T13:05", d2, "okita", "neru 08:10-13:05"),
+                (f"{d2}T13:05", d2, "okita", "phone 08:10-13:05"))),
+        row("取消は行の時刻で消す（メモの終わりの時刻ではない）", b,
+            _ev((f"{d2}T13:20", d2, "okita", "neru 07:55-13:05"), (f"{d2}T13:20", d2, "okita", "clear shl"))),
+        row("壊れた行・知らない種類・値を消しただけの sleep_at は無視", b,
+            _ev("こわれた行", (f"{d2}T08:00", d2, "sleep_at", "clear"), ("xx", "-", "neru", "free-day"),
+                (f"{d2}T08:00", d2, "sleep_at", f"claude {d2}T07:55"), (f"{d2}T18:00", d2, "yasumi", ""),
+                f"{d2}T19:00\t-", (f"{d2}T20:00", "-", "sleep_cand", f"no {d2}T01:00/{d2}T05:00 app"), "")),
+        row("メモの無い行（3 列だけ）は行の時刻", b, _ev(f"{d2}T09:00\t-\tokita", f"{d2}T01:00\t-\tneru")),
+        row("古い形式: 時刻の無い sleep_at（claude は行の時刻・phone は使わない）と okita のメモの終わり", m,
+            mood(f"{d3} 06:10,neru,", f"{d3} 09:40,okita,"),
+            _ev((f"{d3}T06:13", d3, "sleep_at", "phone"), (f"{d3}T09:55", d3, "okita", "phone 06:10-09:40"),
+                (f"{d3}T11:15", d3, "sleep_at", "claude"), (f"{d3}T19:30", d3, "okita", "neru 11:15-19:30"),
+                (f"{d4}T08:00", d4, "sleep_at", f"claude {d4}T07:30"),
+                ("2026-12-05T00:10", d4, "okita", "neru 07:30-23:55"),          # 記録が日をまたいだ → 前の日の 23:55
+                ("2026-12-07T09:00", "2026-12-07", "okita", "neru 99:99-88:77"),  # 変な時刻は行の時刻で読む
+                ("2026-12-08T09:00", "2026-12-08", "okita", "neru 7:05-8:5"),     # 分が 1 桁は形が違う → 行の時刻
+                ("2026-12-09T09:00", "-", "neru", "free-day 01:00-02:00"))),      # neru の行はメモの時刻を読まない
+        row("mood.csv だけ（日本語の印・気分の行・ただいま は拾わない。同じ行の重複は 1 つ）", m,
+            mood(f"{d2} 08:10,neru,", f"{d2} 13:05,okita,", "2026-12-05 23:00,ねる,", "2026-12-06 09:00,おきた,",
+                 "2026-12-06 09:00,起きた,", "2026-12-06 09:01,-1,だるい", "2026-12-06 10:00,ただいま,")),
+        row("取り込み済み（events.log）と mood.csv の両方にあっても 1 回だけ", m,
+            mood(f"{d2} 08:10,neru,", f"{d2} 13:05,okita,"),
+            _ev((f"{d2}T13:10", d2, "sleep_at", f"phone {d2}T08:10"), (f"{d2}T13:05", d2, "okita", "phone 08:10-13:05"))),
+        row("組: 片方だけの記録はそのまま残す", b, _late(("2026-12-06T23:00", "neru"), ("2026-12-08T07:00", "okita"))),
+        row("組: ちょうど 24 時間は組む", b, _late(("2026-12-07T15:00", "neru"), ("2026-12-08T15:00", "okita"))),
+        row("組: 24 時間を 1 分でも超えたら組まない", b, _late(("2026-12-07T15:00", "neru"), ("2026-12-08T15:01", "okita"))),
+        row("組: 寝た の言い直し（ちょうど 2 時間）は後のほうを採る", b,
+            _late(("2026-12-06T23:00", "neru"), ("2026-12-07T01:00", "neru"), ("2026-12-07T07:00", "okita"))),
+        row("組: 離れた 寝た（2 時間 1 分）は別の睡眠。前のほうは起きた時刻なし", b,
+            _late(("2026-12-06T23:00", "neru"), ("2026-12-07T01:01", "neru"), ("2026-12-07T07:00", "okita"))),
+        row("組: 起きた の重複（ちょうど 2 時間）は最初の 1 回だけ", b,
+            _late(("2026-12-06T23:00", "neru"), ("2026-12-07T07:00", "okita"), ("2026-12-07T09:00", "okita"))),
+        row("組: 離れた 起きた（2 時間 1 分）は寝た時刻の分からない起床として残す", b,
+            _late(("2026-12-06T23:00", "neru"), ("2026-12-07T07:00", "okita"), ("2026-12-07T09:01", "okita"))),
+        row("組: 寝た時刻の無い 起きた が続く（重複は直前の 起きた から数える）", b,
+            _late(("2026-12-07T07:00", "okita"), ("2026-12-07T08:30", "okita"), ("2026-12-07T10:00", "okita"))),
+        row("組: 順番がばらばらの行・同じ時刻の重複", b,
+            _late(("2026-12-07T07:00", "okita"), ("2026-12-06T23:00", "neru"), ("2026-12-06T23:00", "neru"),
+                  ("2026-12-07T07:00", "neru"))),
+    ]
+
+
+def _expect_sleep_settings(cfg, store, inp) -> dict:
+    min_len, look = sl.candidate_settings(cfg)
+    return {"min_seconds": min_len.total_seconds(), "lookback_days": look}
+
+
+def _sleep_settings_rows() -> list:
+    def cfg(name, **over):
+        return (name, {"shifts.json": _base(**over)}, {})
+
+    def sc(name, **vals):
+        return cfg(name, sleep_candidates=vals)
+
+    return [
+        cfg("既定（2 時間・7 日）"),
+        sc("小数の時間・日数", min_hours=1.5, lookback_days=3),
+        sc("日数の小数は切り捨て", lookback_days=3.9),
+        sc("1 未満の日数は既定", lookback_days=0.5),
+        sc("文字列は既定", min_hours="長め", lookback_days="3"),
+        sc("0 は既定", min_hours=0, lookback_days=0),
+        sc("負の数は既定", min_hours=-1, lookback_days=-1),
+        sc("null は既定", min_hours=None, lookback_days=None),
+        sc("真偽値は既定", min_hours=True, lookback_days=True),
+        sc("大きすぎる時間は 366 日ぶんに丸める（1e308）", min_hours=1e308),
+        sc("大きすぎる時間は 366 日ぶんに丸める（10 の 12 乗）", min_hours=10 ** 12),
+        sc("大きすぎる時間は 366 日ぶんに丸める（上限 + 1）", min_hours=24 * 366 + 1),
+        sc("上限ちょうどはそのまま", min_hours=24 * 366),
+        sc("日数は 31 まで", lookback_days=10000),
+        sc("桁の多すぎる整数は既定", min_hours=10 ** 400, lookback_days=10 ** 400),
+        cfg("節が辞書でない", sleep_candidates="x"),
+        cfg("日数は見張りの記録の保存期間まで", sleep_candidates={"lookback_days": 20},
+            retention={"days_keep": 60, "log_keep_days": 10, "events_keep_days": 365}),
+        cfg("日数は events.log の保存期間まで", sleep_candidates={"lookback_days": 20},
+            retention={"days_keep": 60, "log_keep_days": 180, "events_keep_days": 5}),
+        cfg("保存期間の値が壊れていたら保存期間の既定で比べる", sleep_candidates={"lookback_days": 20},
+            retention={"days_keep": 60, "log_keep_days": "x", "events_keep_days": 0}),
+    ]
+
+
+def _expect_sleep_spans(inp: dict) -> dict:
+    rows = [{**r, "_t": datetime.fromisoformat(r["t"])} for r in inp["rows"]]
+    away = [(datetime.fromisoformat(s), datetime.fromisoformat(e)) for s, e in inp["away"]]
+    limit = None if inp["game_idle_minutes"] is None else timedelta(minutes=inp["game_idle_minutes"])
+    return {"gaps": [[_iso_s(s), _iso_s(e)] for s, e in sl._gaps_from_ticks(rows, away, limit, keep_holes=inp["keep_holes"])]}
+
+
+def _sleep_span_cases() -> list:
+    """無操作区間（usage._gaps_from_ticks）。設定もファイルも使わない（files は空）。"""
+    def R(t, idle, game=0):
+        return {"t": t + ":00" if len(t) == 16 else t, "idle": idle, "game": game}
+
+    def case(name, rows, keep=True, game_idle=180, away=()):
+        inp = {"keep_holes": keep, "game_idle_minutes": game_idle, "away": [list(a) for a in away], "rows": list(rows)}
+        return {"name": name, "files": {}, "input": inp, "expect": _expect_sleep_spans(inp)}
+
+    d9, d10 = "2026-12-09", "2026-12-10"
+    hole = [R(f"{d9}T23:15", 0), R(f"{d9}T23:20", 0), R(f"{d10}T07:12", 120)]   # 23:20 が最後の入力 → 電源を切る → 07:10 に入力
+    cut = [R(f"{d9}T22:00", 0), R(f"{d9}T22:05", 300), R(f"{d9}T22:10", 600), R(f"{d10}T07:00", 32400), R(f"{d10}T07:05", 60)]
+    night = [R(f"{d9}T23:20", 0), R(f"{d10}T03:00", 13200)]                      # 夜中の 03:02 に一度だけ入力
+    disorder = [R(f"{d10}T07:00", 0), R(f"{d10}T06:00", 0), R(f"{d10}T09:30", -5)]
+    broken = [R(f"{d10}T01:00", "こわれた"), R(f"{d10}T01:05", None), {"t": f"{d10}T01:10:00"}, R(f"{d10}T05:00", 6000000),
+              R(f"{d10}T09:00", 1e300), R(f"{d10}T09:05", 10 ** 400), R(f"{d10}T09:10", "600"), R(f"{d10}T09:15", True),
+              R(f"{d10}T12:05", 5184001), R(f"{d10}T12:10", 0.5), R(f"{d10}T12:15", [1])]   # 60 日 + 1 秒は壊れた値
+    game = [R(f"{d9}T23:00", 0, 1), R(f"{d9}T23:05", 300, 1), R(f"{d10}T06:00", 25200, 1), R(f"{d10}T07:02", 120, 1)]
+    away_rows = [R(f"{d10}T16:00", 0, 1), R(f"{d10}T16:05", 300, 1), R(f"{d10}T16:10", 600, 1), R(f"{d10}T16:15", 0, 1)]
+    return [
+        case("記録が 1 行も無い", []),
+        case("穴（見張りが止まっていた間）を無操作として続ける", hole),
+        case("レポートの読み方（穴は区間にしない）", hole, keep=False),
+        case("穴の前に無操作の行があれば、元の開始のまま続ける",
+             [R(f"{d9}T23:20", 0), R(f"{d9}T23:25", 300), R(f"{d9}T23:30", 600), R(f"{d10}T07:12", 120)]),
+        case("穴の中の入力で区切る", [R(f"{d9}T23:20", 0), R(f"{d10}T05:00", 7200), R(f"{d10}T08:02", 120)]),
+        case("開いたままの終わりは最後の行の時刻", [R(f"{d9}T23:20", 0), R(f"{d10}T07:00", 27600)]),
+        case("最初の行が無操作なら最後の入力（t − idle）まで遡る", [R(f"{d10}T07:00", 27600), R(f"{d10}T07:05", 0)]),
+        case("レポートの読み方: 穴で区間を打ち切り、穴の前後はつながない", cut, keep=False),
+        case("同じ行を穴つきで読む", cut),
+        case("入力を 5 分枠で拾えたとき（次の行が触っている）",
+             night + [R(f"{d10}T03:05", 180), R(f"{d10}T03:10", 480), R(f"{d10}T07:12", 120)]),
+        case("入力を拾えなかったとき（行が遅れた）も同じ時刻で区切る",
+             night + [R(f"{d10}T03:08", 360), R(f"{d10}T03:13", 660), R(f"{d10}T07:12", 120)]),
+        case("ゲームを起動したまま: 上限を超えたら最後の入力まで遡る。終わりは行の時刻", game),
+        case("ゲームを起動したまま: 上限なしなら触っている扱い", game, game_idle=None),
+        case("ゲームを起動したまま: レポートの読み方", game, keep=False),
+        case("外出区間の中はゲームが起動していても idle だけで見る", away_rows, keep=False,
+             away=[(f"{d10}T16:02", f"{d10}T16:12")]),
+        case("外出区間が無ければゲーム中は触っている扱い", away_rows, keep=False),
+        case("時刻が前後した行・負の idle", disorder),
+        case("時刻が前後した行・負の idle（レポートの読み方）", disorder, keep=False),
+        case("壊れた idle（文字列・null・キー無し・大きすぎる値・配列）は触っている扱い", broken),
+        case("壊れた idle（レポートの読み方）", broken, keep=False),
+        case("秒つきの時刻", [R(f"{d9}T23:20:40", 5), R(f"{d10}T07:10:50", 28200)]),
+    ]
+
+
+def _cand_list(cands) -> list:
+    return [{"start": _iso(c["start"]), "end": _iso(c["end"]), "piece_start": _iso(c["piece_start"]),
+             "piece_end": _iso(c["piece_end"]), "too_long": c["too_long"]} for c in cands]
+
+
+def _expect_sleep_candidates(cfg, store, inp) -> dict:
+    now = datetime.fromisoformat(inp["now"])
+    cands = sl.sleep_candidates(cfg, store, now)
+    return {"pieces": [[_iso(s), _iso(e)] for s, e in sl.candidate_pieces(cfg, store, now)],
+            "candidates": _cand_list(cands), "state": _state_or_none(store)}
+
+
+# 23:20 が最後の入力 → 電源を切る → 07:10 に入力。いまは 07:30
+OVERNIGHT = (("2026-12-09T23:10", 0), ("2026-12-09T23:15", 0), ("2026-12-09T23:20", 0), ("2026-12-10T07:12", 120))
+NIGHT_PIECE = ["2026-12-09T23:20", "2026-12-10T07:10"]
+NIGHT_NOW = "2026-12-10T07:30"
+THREE_DAYS = (("2026-12-06T22:00", 0), ("2026-12-09T22:02", 120))   # 3 日つけっぱなしで触っていない
+LONG_PIECE = ["2026-12-06T22:00", "2026-12-09T22:00"]
+LONG_NOW = "2026-12-09T23:00"
+
+
+def _free(**over) -> dict:
+    """乗務なし・no_sleep なしの設定（候補が無操作区間そのままになる）。"""
+    return {"shifts.json": _base(work_weekdays=[], **over)}
+
+
+def _sleep_candidate_rows() -> list:
+    f = _free()
+    night = {**f, **_pc(*OVERNIGHT)}
+    thu = {"shifts.json": _base(work_weekdays=["thu"])}   # 2026-12-10（木）だけ乗務。出発目安 16:00、翌朝 07:00 まで
+    d10, d11 = "2026-12-10", "2026-12-11"
+    since = {"confirm_since": "2026-12-01"}
+    out_day = _pc((f"{d10}T12:00", 0), (f"{d11}T09:32", 120))   # 12:00 から翌朝 09:30 まで触っていない
+    afternoon = _pc((f"{d10}T13:00", 0), (f"{d10}T18:32", 120))
+
+    def row(name, *files, now=NIGHT_NOW):
+        merged: dict = {}
+        for x in files:
+            merged.update(x)
+        return (name, merged, {"now": now})
+
+    def answered(*memos):
+        return _ev(*[(NIGHT_NOW, "-", "sleep_cand", memo) for memo in memos])
+
+    span = "/".join(NIGHT_PIECE)
+    return [
+        row("入れた直後（log も events.log も無い）: 候補は空で、state.json も作らない", f),
+        row("見張りの記録が 1 行だけ: 無操作区間が無い", f, _pc(("2026-12-10T07:25", 0))),
+        row("PC を切って寝た夜", night),
+        row("年をまたぐ夜（見張りの記録が 2 つの月のファイルに分かれる）", f,
+            _pc(("2026-12-31T23:20", 0), ("2027-01-01T07:12", 120)), now="2027-01-01T07:30"),
+        row("かけらの中の 寝た時刻だけ の記録に開始を合わせる", night, _ev(("2026-12-09T23:30", "-", "neru", "free-day"))),
+        row("かけらの中の 起きた時刻だけ の記録に終わりを合わせる", night, _ev(("2026-12-10T06:40", "-", "okita", "free-day"))),
+        row("かけらより前の 寝た時刻だけ の記録は使わない", night, _ev(("2026-12-09T23:00", "-", "neru", "free-day"))),
+        row("かけらより後の 起きた時刻だけ の記録は使わない", night, _ev(("2026-12-10T07:20", "-", "okita", "free-day"))),
+        row("かけらを含む睡眠の記録があれば出ない", night,
+            _ev(("2026-12-09T23:00", "-", "neru", "free-day"), ("2026-12-10T07:20", "-", "okita", "free-day"))),
+        row("かけらの中の睡眠の記録を引いた残りが短ければ出ない", night,
+            _ev(("2026-12-09T23:30", "-", "neru", "free-day"), ("2026-12-10T07:00", "-", "okita", "free-day"))),
+        row("合わせた後の長さが最短の長さ未満なら出ない", night, _ev(("2026-12-10T05:30", "-", "neru", "free-day"))),
+        row("いまより後の時刻の記録は見ない", night, _late(("2026-12-09T23:30", "neru"), ("2026-12-10T07:40", "okita"))),
+        row("Claude へのプロンプトで区切る（1 分ぶん）", f, afternoon, _prompts(f"{d10}T15:30"), now=f"{d10}T19:00"),
+        row("プロンプトで区切った片方が短ければ、長いほうだけ", f, afternoon, _prompts(f"{d10}T14:00"), now=f"{d10}T19:00"),
+        row("プロンプト以外の Claude の記録では区切らない", f, afternoon, _prompts(f"{d10}T15:30", kind="s"), now=f"{d10}T19:00"),
+        row("no_sleep の時間帯で区切る",
+            _free(no_sleep=[{"date": "2026-12-09", "from": "10:00", "to": "11:00", "label": "訪問"}]),
+            _pc(("2026-12-09T07:00", 0), ("2026-12-09T15:02", 120)), now="2026-12-09T16:00"),
+        row("乗務の外出: 行ってきます〜ただいま は候補にしない", thu,
+            _pc((f"{d10}T15:40", 0), (f"{d10}T15:45", 0), (f"{d10}T15:50", 0), (f"{d11}T08:07", 120)),
+            {"state.json": {**since, "shifts": {d10: {"status": "worked", "at": f"{d10}T16:10", "kitaku": f"{d11}T08:00"}}}},
+            _ev((f"{d10}T16:10", d10, "worked", "shuppatsu"), (f"{d11}T08:00", d10, "kitaku", f"claude {d11}T08:00")),
+            now=f"{d11}T09:00"),
+        row("乗務の外出: ただいま が無ければ翌朝の shift_end_earliest まで", thu, out_day,
+            {"state.json": {**since, "shifts": {d10: {"status": "worked", "at": f"{d10}T16:10"}}}},
+            _ev((f"{d10}T16:10", d10, "worked", "shuppatsu")), now=f"{d11}T10:00"),
+        row("乗務の外出: 乗務日に紐づかない ただいま（free-day）も帰宅に使う", thu, out_day,
+            {"state.json": {**since, "shifts": {d10: {"status": "worked", "at": f"{d10}T16:10"}}}},
+            _ev((f"{d10}T16:10", d10, "worked", "shuppatsu"), (f"{d11}T06:30", "-", "kitaku", "free-day")), now=f"{d11}T10:00"),
+        row("乗務の外出: 事後報告の 出た は出発の時刻が分からないので出発目安から", thu, out_day,
+            {"state.json": {**since, "shifts": {d10: {"status": "worked", "at": f"{d11}T09:40"}}}},
+            _ev((f"{d11}T09:40", d10, "worked", "late claude")), now=f"{d11}T10:00"),
+        row("乗務の外出: 本人の確認が無い乗務は 出発目安〜翌朝", thu, out_day, {"state.json": since}, now=f"{d11}T10:00"),
+        row("休みの記録がある乗務は外出にしない", thu, out_day,
+            {"state.json": {**since, "shifts": {d10: {"status": "yasumi", "at": f"{d10}T11:00"}}}}, now=f"{d11}T10:00"),
+        row("まだ始まっていない乗務は外出にしない", thu, _pc((f"{d10}T12:00", 0), (f"{d10}T16:47", 120)),
+            {"state.json": since}, now=f"{d10}T17:00"),
+        row("state.json が無ければ未確認の扱いを始めた日を書く（それより前の乗務は 出た 扱い）",
+            {"shifts.json": _base(work_weekdays=["tue"])},
+            _pc(("2026-12-08T12:00", 0), ("2026-12-09T09:32", 120), ("2026-12-11T08:00", 0)), now=f"{d11}T09:00"),
+        row("記録を始める前の日は乗務扱いにしない", thu, _pc((f"{d11}T00:30", 0), (f"{d11}T09:02", 120)),
+            {"state.json": since}, now=f"{d11}T10:00"),
+        row("3 日つけっぱなしで触っていない: 24 時間を超える", f, _pc(*THREE_DAYS), now=LONG_NOW),
+        row("最短の長さ（8 時間）に届かない", _free(sleep_candidates={"min_hours": 8}), _pc(*OVERNIGHT)),
+        row("大きすぎる最短の長さでも落ちない（候補は出ない）", _free(sleep_candidates={"min_hours": 1e308}), _pc(*OVERNIGHT)),
+        row("さかのぼる日数より前に終わった区間は出ない（読む範囲には入っている）", f,
+            _pc(("2026-12-10T01:00", 0), ("2026-12-10T05:02", 120)), now="2026-12-18T12:00"),
+        row("さかのぼる日数の始まりをまたぐ区間は出る", f, _pc(("2026-12-10T20:00", 0), ("2026-12-11T06:02", 120)),
+            now="2026-12-18T12:00"),
+        row("さかのぼる日数は保存期間まで", {"shifts.json": _base(work_weekdays=[], retention={
+            "days_keep": 60, "log_keep_days": 3, "events_keep_days": 365})}, _pc(*OVERNIGHT), now="2026-12-14T12:00"),
+        row("秒は分に切り捨てる。まだ触っていない終わりは最後の行まで", f,
+            _pc(("2026-12-09T23:20:40", 5), ("2026-12-10T07:10:50", 28200)), now="2026-12-10T07:11:30"),
+        row("いまより後の行は読まない（1 行だけになり、無操作区間が無い）", f,
+            _pc(("2026-12-09T23:20", 0), ("2026-12-10T09:02", 120))),
+        row("いまから 1 分以内の先の行は読むが、終わりはいままで", f,
+            _pc(("2026-12-09T23:20", 0), ("2026-12-10T07:30:30", 29430))),
+        row("答えの行が壊れていたら無視する", night,
+            answered("yes", "no こわれた app", f"maybe {span} app", f"no 2026-13-40T99:99/{NIGHT_PIECE[1]} app",
+                     f"no {NIGHT_PIECE[1]}/{NIGHT_PIECE[0]} app", "no 2026-12-09/2026-12-10 app", "", f"no {span}", f"yes {span}",
+                     f"no {NIGHT_PIECE[0]}:00/{NIGHT_PIECE[1]}:00 app", f"no {span}/x app")),
+        row("ちがう と答えたかけらは出ない", night, answered(f"no {span} app")),
+        row("睡眠にする と答えたかけらは出ない（記録を消した後でも）", night, answered(f"yes {span} app")),
+        row("答えを取り消したかけらはまた出る", night, answered(f"no {span} app", f"undo {span} app")),
+        row("取り消しは同じかけらの答えを 1 つだけ外す", night, answered(f"no {span} app", f"no {span} app", f"undo {span} app")),
+        row("かけらの一部だけに重なる答えは、その分を引く", night, answered("no 2026-12-10T03:00/2026-12-10T07:10 phone")),
+        row("関西弁の設定でも一覧は同じ", _free(lang="ja_kansai"), _pc(*OVERNIGHT)),
+    ]
+
+
+def _expect_sleep_answers(cfg, store, inp) -> dict:
+    results, last_added, now = [], [], None
+    for step in inp["steps"]:
+        now = datetime.fromisoformat(step["now"])
+        piece = tuple(datetime.fromisoformat(x) for x in step["piece"])
+        if step["op"] == "accept":
+            start, end = (datetime.fromisoformat(step.get(k, step["piece"][i])) for i, k in enumerate(("start", "end")))
+            ok, text, added = sl.accept_candidate(cfg, store, now, piece, start, end)
+            results.append({"ok": ok, "text": text, "added": _marks_list(added)})
+            last_added = added if ok else last_added
+        elif step["op"] == "dismiss":
+            ok, text = sl.dismiss_candidate(cfg, store, now, piece)
+            results.append({"ok": ok, "text": text})
+            last_added = [] if ok else last_added
+        elif step["op"] == "undo":
+            added = [(datetime.fromisoformat(t), k) for t, k in step["added"]] if "added" in step else last_added
+            ok, text = sl.undo_candidate(cfg, store, now, piece, added)
+            results.append({"ok": ok, "text": text})
+            last_added = [] if ok else last_added
+        else:
+            raise ValueError(step["op"])
+    return {"results": results, "events": _event_lines(store), "marks": _marks_list(sl.sleep_marks(cfg, store)),
+            "candidates": _cand_list(sl.sleep_candidates(cfg, store, now)), "state": _state_or_none(store)}
+
+
+def _sleep_answer_rows() -> list:
+    night = {**_free(), **_pc(*OVERNIGHT)}
+    long = {**_free(), **_pc(*THREE_DAYS)}
+    P, L = NIGHT_PIECE, LONG_PIECE
+
+    def step(op, piece=P, now=NIGHT_NOW, **more):
+        return {"op": op, "now": now, "piece": list(piece), **more}
+
+    def row(name, files, *steps):
+        return (name, files, {"steps": list(steps)})
+
+    def with_ev(*rows):
+        return {**night, **_ev(*rows)}
+
+    lone = with_ev(("2026-12-09T23:30", "-", "neru", "free-day"))
+    return [
+        row("睡眠にする: 寝た・起きた と答えの印の 3 行", night, step("accept")),
+        row("睡眠にする: 前からある 寝た時刻だけ の記録は足さない", lone, step("accept", start="2026-12-09T23:30")),
+        row("睡眠にする: 時刻を直しても残りを候補に出さない", night,
+            step("accept", start="2026-12-10T02:00", end="2026-12-10T07:00")),
+        row("睡眠にする: 時刻の秒は切り捨てる", night,
+            step("accept", start="2026-12-10T02:00:59", end="2026-12-10T07:00:30")),
+        row("睡眠にする: 前後の記録と重なって組にならなかったら、そう返す",
+            with_ev(("2026-12-10T00:30", "-", "neru", "free-day")), step("accept")),
+        row("睡眠にする: 断るとき（古いかけら・範囲の外・逆・長さ 0）は何も書かない", night,
+            step("accept", piece=[P[0], "2026-12-10T07:11"], start=P[0], end=P[1]),
+            step("accept", start="2026-12-09T23:19"), step("accept", end="2026-12-10T07:11"),
+            step("accept", start=P[1], end=P[0]), step("accept", start=P[0], end=P[0])),
+        row("睡眠にする: 24 時間を超えるかけらは時刻を直すと記録できる。そのあとは古いかけら", long,
+            step("accept", piece=L, now=LONG_NOW),
+            step("accept", piece=L, now=LONG_NOW, start="2026-12-08T23:00", end="2026-12-09T07:00"),
+            step("accept", piece=L, now=LONG_NOW, end="2026-12-07T22:00")),
+        row("睡眠にする: ちょうど 24 時間は記録できる", long, step("accept", piece=L, now=LONG_NOW, end="2026-12-07T22:00")),
+        row("睡眠にする: 24 時間 1 分は断る", long, step("accept", piece=L, now=LONG_NOW, end="2026-12-07T22:01")),
+        row("睡眠にする: 二度押しは 2 回目を断る", night, step("accept"), step("accept")),
+        row("ちがう → もう一度は断る → 取り消す → もう一度の取り消しは断る", night,
+            step("dismiss"), step("dismiss", now="2026-12-10T07:31"), step("undo", now="2026-12-10T07:32"),
+            step("undo", now="2026-12-10T07:33")),
+        row("睡眠にする → 取り消す（足した記録を消す）→ もう一度 睡眠にする", night,
+            step("accept"), step("undo", now="2026-12-10T07:40"), step("accept", now="2026-12-10T07:45")),
+        row("取り消す: 前からあった記録は消さない", lone, step("accept", start="2026-12-09T23:30"), step("undo")),
+        row("取り消す: 答えていないかけらは断る", night, step("undo")),
+        row("取り消す: かけらの外の時刻・寝た 起きた 以外は消さない",
+            with_ev(("2026-12-08T22:00", "-", "neru", "free-day"), ("2026-12-10T07:20", "-", "okita", "free-day")),
+            step("dismiss"),
+            step("undo", added=[["2026-12-08T22:00", "neru"], ["2026-12-10T07:20", "okita"], [P[0], "kitaku"]])),
+        row("取り消す: 記録に無い時刻は消さない", night, step("accept"),
+            step("undo", added=[[P[0], "neru"], ["2026-12-10T03:00", "okita"]])),
+        row("ちがう: 24 時間以上のかけらは返事の終わりにも日付を付ける", long, step("dismiss", piece=L, now=LONG_NOW)),
+        row("ちがう: 古いかけらは断る", night, step("dismiss", piece=[P[0], "2026-12-10T07:00"])),
+        row("関西弁", {**_free(lang="ja_kansai"), **_pc(*OVERNIGHT)},
+            step("accept"), step("undo"), step("dismiss"), step("dismiss"), step("undo"), step("undo"),
+            step("accept", start=P[1], end=P[0])),
+        row("関西弁: 24 時間を超える・組にならなかった",
+            {**_free(lang="ja_kansai"), **_pc(*THREE_DAYS), **_ev(("2026-12-08T23:30", "-", "neru", "free-day"))},
+            step("accept", piece=L, now=LONG_NOW),
+            step("accept", piece=L, now=LONG_NOW, start="2026-12-08T23:00", end="2026-12-09T07:00")),
+    ]
+
+
 def build_vectors() -> dict:
     """テストベクタの ファイル名 → 中身。合成の設定・状態・時刻を Python 版に通した結果。"""
     def day(inp):
@@ -1601,6 +2064,13 @@ def build_vectors() -> dict:
             "cmd_keyword": _cases(_cmd_keyword_rows(), _expect_record_cmd),
             "late_report": _cases(_late_report_rows(), _expect_record_cmd),
             "days_set": _cases(_days_set_rows(), _expect_day_cmd),
+        },
+        "sleep.json": {
+            "marks": _cases(_sleep_marks_rows(), _expect_sleep_marks),
+            "settings": _cases(_sleep_settings_rows(), _expect_sleep_settings),
+            "spans": _sleep_span_cases(),
+            "candidates": _cases(_sleep_candidate_rows(), _expect_sleep_candidates),
+            "answers": _cases(_sleep_answer_rows(), _expect_sleep_answers),
         },
     }
 
