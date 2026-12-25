@@ -151,6 +151,8 @@ flowchart LR
 
 ### 5.1 登録のされ方（`install-hook`）
 
+`deploy.ps1` はこの登録をしない（#27．2026-12-25 から）．hook を使う環境は，コードを反映したあとに自分で `install-hook` を実行する．下のとおり hook の本体は `~/.claude/hooks/` へのコピーなので，実行しないと hook だけ古いコードのままになる．外すときは，`~/.claude/settings.json`（WSL 側と Windows 側の両方）の `hooks` から，`command` に `shiftlock.py` を含む項目を消す（`~/.claude/hooks/` の本体は残っていても呼ばれない）．
+
 - 本体を `~/.claude/hooks/` にコピー（WSL 側）: パッケージ `shiftlock/` を丸ごと（古いモジュールが残らないよう入れ替え，`__pycache__` は除く）→ そのあとエントリ `shiftlock.py`（`chmod 755`）．この順番なので，途中で止まっても古い 1 ファイル版のエントリは動く．hook はエントリを実行し，エントリが同じフォルダのパッケージを読む．
 - `~/.claude/settings.json` の `hooks` に **`UserPromptSubmit`** と **`Stop`** の 2 イベントで同じコマンドを登録（timeout 30 秒）．
 - 登録前に，`command` に `shiftlock.py` を含む既存 hook を **全イベントから一掃**してから入れ直す（旧版の `PreToolUse` も消える．他人の hook は触らない）．初回だけ `settings.json.bak-shiftlock` に元の内容を退避．
@@ -649,7 +651,7 @@ Python 版には画面もコマンドも無い（判断の正として書き，�
                                     └─ install-profile.ps1 ──▶ $PROFILE.CurrentUserAllHosts（5.1 と pwsh 7）
 ```
 
-- `deploy.ps1`: パッケージ `shiftlock/` を先に（`__pycache__` と `.pyc` を除いて丸ごと入れ替え），次にコードのファイルをコピー（`shifts.json` などデータは触らない．`shifts.json` が無いときだけ `shifts.example.json` から作る）→ `Unblock-File` → `install-hook` を実行．`-DryRun` は一覧の表示だけ，`-SkipHook` は hook の登録を飛ばす（一時フォルダへの動作確認用），`-Target` にリポジトリの `pc/` 自身は指定できない（throw）．`-Full` でタスクとプロファイルも登録し直す．
+- `deploy.ps1`: パッケージ `shiftlock/` を先に（`__pycache__` と `.pyc` を除いて丸ごと入れ替え），次にコードのファイルをコピー（`shifts.json` などデータは触らない．`shifts.json` が無いときだけ `shifts.example.json` から作る）→ `Unblock-File`．`install-hook` は実行しない（#27．hook を使う環境は自分で実行する．§5.1）．`-DryRun` は一覧の表示だけ，`-Target` で別のフォルダへ反映できる（動作確認用．リポジトリの `pc/` 自身は指定できない．throw），`-SkipHook` は互換のために受けるだけで何もしない．`-Full` でタスクとプロファイルも登録し直す．
 - タスク `shiftlock-guard`: ログオン時＋1 分後から 5 分おき無期限．`conhost.exe --headless powershell.exe -WindowStyle Hidden`（Windows Terminal が既定だと `-WindowStyle Hidden` が効かず窓が出るため）．実行時間上限 2 分，多重起動は無視，バッテリーでも動く，逃した分は起きたときに実行．管理者権限不要（`RunLevel Limited`）．
 - タスク `shiftlock-report`: 毎週火曜 9:00（`-ReportDay` `-ReportTime` で変更），上限 10 分．
 - `install-profile.ps1`: `# >>> shiftlock >>>` 〜 `# <<< shiftlock <<<` のブロックをプロファイルに入れる（何度実行しても 1 つ．`-Uninstall` で外す）．`shl` は `wsl.exe` 経由で `shiftlock.py` を呼ぶラッパー．
