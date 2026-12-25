@@ -4,6 +4,7 @@
 - 個人データをコミットしない：`shifts.json`、`log/`、`state.json`、`days.json`、`calendar.json`、`learned.json`、`events.log`、`usage-*.json`、`reports/`、`report.html`、`mood.csv`、`limit.json`、`limit.json.bad`、`limit-games.json`、`claude-busy.json`。設定の例は `pc/shifts.example.json` だけ
 - 実行フォルダ `%USERPROFILE%\shift-lock`（WSL からは `/mnt/c/Users/<ユーザー名>/shift-lock`）は本番。直接編集せず、`pc/` を直して `pc/deploy.ps1` で反映する
 - hook（UserPromptSubmit）で exit 2 を返すとユーザーのプロンプトが消える。**失敗時に exit 2 にならない**こと（本体が見つからない・設定が壊れてる → exit 0 か 1）。hook を変えたら Git Bash 経由（Windows 版 Claude Code）と WSL 経由の両方で確認する
+- `pc/deploy.ps1` は Claude Code の hook を登録しない（#27）．Claude Code から `install-hook` を本物の `~/.claude/settings.json` に向けて実行しない（本人の環境は 2026-12-25 に hook を外してある）．手順と外し方は [docs/pc-spec.md](docs/pc-spec.md) §5.1
 - PC を止める処理（ロック／スリープ／シャットダウン）とアプリの減速／一時停止は、**ユーザー本人が `shl enforce on` を対話的に実行し、表示された内容に `y` で同意した乗務にだけ**入れる。既定はオフ。設計は [docs/pc-v11-design.md](docs/pc-v11-design.md) の B
   - 強制を促す通知・質問・Claude への文脈は入れない。出してよいのは「宣言済みの強制の予告」と「実行・解除の報告」だけ
   - Claude Code（hook・会話・Bash）からは強制の宣言・解除・設定変更をしない。`--yes` のような非対話で同意を省く入口も作らない（同意は対話入力のみ）

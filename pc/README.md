@@ -253,6 +253,7 @@ CSV の 1 行 = `2026-11-01 08:30,-1,だるい`。壊れた行・範囲外の数
    ```
    Windows 版 Claude Code も使うなら `--windows-settings /mnt/c/Users/<名前>/.claude/settings.json` を足す（既存の hook はそのまま残る）。
    Claude Code を再起動して `/hooks` で `UserPromptSubmit` と `Stop` に入ってるか確認。旧版の `PreToolUse`（shiftlock のもの）は自動で消える。
+   `deploy.ps1` は hook を登録も更新もせえへん．コードを反映し直したら，hook を使うてる環境はこの `install-hook` をもう一度実行してな（`~/.claude/hooks/` に置いた本体のコピーが新しなる）．hook を外すときは，`~/.claude/settings.json`（WSL 側と Windows 側の両方）の `hooks` から，`shiftlock.py` を含む項目を消す．
 5. pwsh のコマンド: `powershell -ExecutionPolicy Bypass -File .\install-profile.ps1`（pwsh 7 と 5.1 の両方のプロファイルに 1 行足す。外すときは `-Uninstall`）
 
 ## ゲーム判定
