@@ -29,9 +29,220 @@ public class MessagesTests
         Assert.Equal("帰ってきた", kansai["APP_BTN_KITAKU"]);
         Assert.NotEqual(ja["APP_NO_SHIFT"], kansai["APP_NO_SHIFT"]);
 
-        // 知らない言語は標準語
+        // 知らない言語は標準語（配らない言語も，フォルダを渡さなければ標準語）
         Assert.Equal("ja", Messages.Load("inm").Lang);
         Assert.Equal("ja", Messages.Load(null).Lang);
+    }
+
+    // ---- 配らない言語（実行フォルダの messages.<lang>.json）．文面は合成．言語名は zz ----
+
+    /// <summary>フォルダに messages.&lt;lang&gt;.json を置いて，そのフォルダを返す．</summary>
+    private static string Put(TempFolder folder, string lang, string json, bool bom = false)
+    {
+        File.WriteAllText(folder.P($"messages.{lang}.json"), json, new System.Text.UTF8Encoding(bom));
+        return folder.Dir;
+    }
+
+    [Fact]
+    public void Load_Optional_OverridesKeysFromFile()
+    {
+        using var folder = new TempFolder();
+        var dir = Put(folder, "zz", """{"APP_BTN_KITAKU":"ただいま","APP_PHASE":{"free":"ひま"}}""");
+        var ja = Messages.Load("ja");
+
+        var m = Messages.Load("zz", dir);
+
+        Assert.Equal("zz", m.Lang);
+        Assert.Equal("ただいま", m["APP_BTN_KITAKU"]);
+        Assert.Equal("ひま", m.Map("APP_PHASE")["free"]);
+        // 表は書かれたキーだけ替える（表ごと置き換えない）
+        Assert.Equal(ja.Map("APP_PHASE")["hard"], m.Map("APP_PHASE")["hard"]);
+        Assert.Equal(ja.Map("APP_PHASE").Keys.Order(), m.Map("APP_PHASE").Keys.Order());
+        // 書いていないキーは標準語
+        Assert.Equal(ja["APP_NO_SHIFT"], m["APP_NO_SHIFT"]);
+    }
+
+    [Fact]
+    public void Load_Optional_NoFile_IsJa()
+    {
+        using var folder = new TempFolder();
+        Assert.Equal("ja", Messages.Load("zz", folder.Dir).Lang);
+        Assert.Equal("ja", Messages.Load("zz", folder.P("no-such-folder")).Lang);
+        // フォルダを渡さない呼び方は外のファイルを探さない
+        Assert.Equal("ja", Messages.Load("zz").Lang);
+        Assert.Equal("ja", Messages.Load("zz", "").Lang);
+    }
+
+    [Theory]
+    [InlineData("""{"APP_BTN_KITAKU":"た""")]                       // 書き出しの途中で切れた
+    [InlineData("""{"APP_BTN_KITAKU":"ただいま"} x""")]             // 後ろにごみ
+    [InlineData("""[{"APP_BTN_KITAKU":"ただいま"}]""")]             // いちばん外が表でない
+    [InlineData("")]
+    public void Load_Optional_BrokenFile_IsJa(string content)
+    {
+        using var folder = new TempFolder();
+        var m = Messages.Load("zz", Put(folder, "zz", content));
+        Assert.Equal("ja", m.Lang);
+        Assert.Equal(Messages.Load("ja")["APP_BTN_KITAKU"], m["APP_BTN_KITAKU"]);
+    }
+
+    [Fact]
+    public void Load_Optional_TooLargeFile_IsJa()
+    {
+        using var folder = new TempFolder();
+        // JSON としては正しいが 1 MB を超える（知らないキーで水増し）
+        var big = """{"APP_BTN_KITAKU":"ただいま","PAD":" """.TrimEnd() + new string('a', 1024 * 1024) + "\"}";
+        var m = Messages.Load("zz", Put(folder, "zz", big));
+        Assert.Equal("ja", m.Lang);
+        Assert.Equal(Messages.Load("ja")["APP_BTN_KITAKU"], m["APP_BTN_KITAKU"]);
+    }
+
+    [Fact]
+    public void Load_Optional_BadKeysFallBackOneByOne()
+    {
+        using var folder = new TempFolder();
+        var dir = Put(folder, "zz", """
+            {
+              "APP_NEXT_SHIFT": "次 {dya}",
+              "APP_BTN_KITAKU": {"a": "b"},
+              "APP_PHASE": "x",
+              "NO_SUCH": "y",
+              "APP_NO_SHIFT": "{",
+              "APP_BTN_NERU": 5,
+              "APP_BTN_SHUPPATSU": null,
+              "APP_BTN_OKITA": "おは"
+            }
+            """);
+        var ja = Messages.Load("ja");
+
+        var m = Messages.Load("zz", dir);
+
+        Assert.Equal("zz", m.Lang);
+        Assert.Equal("おは", m["APP_BTN_OKITA"]);
+        Assert.Equal(ja["APP_NEXT_SHIFT"], m["APP_NEXT_SHIFT"]);       // 標準語に無い名前 {dya}
+        Assert.Equal(ja["APP_BTN_KITAKU"], m["APP_BTN_KITAKU"]);       // 文のキーに表
+        Assert.Equal(ja.Map("APP_PHASE")["free"], m.Map("APP_PHASE")["free"]);   // 表のキーに文
+        Assert.Equal(ja["APP_NO_SHIFT"], m["APP_NO_SHIFT"]);           // 波かっこが閉じていない
+        Assert.Equal(ja["APP_BTN_NERU"], m["APP_BTN_NERU"]);           // 数
+        Assert.Equal(ja["APP_BTN_SHUPPATSU"], m["APP_BTN_SHUPPATSU"]); // null
+        // ネイティブ版が使わないキーは足さない
+        Assert.Throws<KeyNotFoundException>(() => m["NO_SUCH"]);
+        Assert.Throws<KeyNotFoundException>(() => m.Map("APP_BTN_KITAKU"));
+        Assert.Throws<KeyNotFoundException>(() => m["APP_PHASE"]);
+    }
+
+    [Fact]
+    public void Load_Optional_BadMapEntriesFallBackOneByOne()
+    {
+        using var folder = new TempFolder();
+        var dir = Put(folder, "zz", """{"APP_PHASE":{"free":"ひま","nai":"x","hard":3,"soft":"{a}"}}""");
+        var ja = Messages.Load("ja");
+
+        var phase = Messages.Load("zz", dir).Map("APP_PHASE");
+
+        Assert.Equal("ひま", phase["free"]);
+        Assert.Equal(ja.Map("APP_PHASE")["hard"], phase["hard"]);   // 数
+        Assert.Equal(ja.Map("APP_PHASE")["soft"], phase["soft"]);   // 標準語に無い名前
+        Assert.False(phase.ContainsKey("nai"));                     // 標準語の表に無い中のキー
+    }
+
+    [Fact]
+    public void Load_Optional_UnreadableStringFallsBackAlone()
+    {
+        using var folder = new TempFolder();
+        // 片方だけのサロゲート（JSON としては通るが文字列にできない）．そのキーだけ標準語
+        var dir = Put(folder, "zz", """{"APP_BTN_KITAKU":"\ud800","APP_BTN_OKITA":"おは"}""");
+
+        var m = Messages.Load("zz", dir);
+
+        Assert.Equal("zz", m.Lang);
+        Assert.Equal(Messages.Load("ja")["APP_BTN_KITAKU"], m["APP_BTN_KITAKU"]);
+        Assert.Equal("おは", m["APP_BTN_OKITA"]);
+    }
+
+    [Fact]
+    public void Load_Optional_PlaceholderSubsetIsAllowed()
+    {
+        using var folder = new TempFolder();
+        var dir = Put(folder, "zz", """{"APP_NEXT_SHIFT":"次はまだ","CONFIG_NOT_DICT":"{key} は {{}}"}""");
+
+        var m = Messages.Load("zz", dir);
+
+        // 引数を減らした文と，{{ }}（波かっこそのもの）は通す
+        Assert.Equal("次はまだ", m.Format("APP_NEXT_SHIFT", ("day", "x")));
+        Assert.Equal("usage は {}", m.Format("CONFIG_NOT_DICT", ("key", "usage")));
+    }
+
+    [Theory]
+    [InlineData("Zz")]
+    [InlineData("z-z")]
+    [InlineData("zz.x")]
+    [InlineData("1zz")]
+    [InlineData("_zz")]
+    [InlineData("")]
+    [InlineData("a23456789012345678901234567890123")]   // 33 文字
+    public void Load_Optional_BadName_DoesNotLookForFile(string lang)
+    {
+        using var folder = new TempFolder();
+        // 名前の決まりを見なければ読めてしまう場所に置いておく
+        var dir = Put(folder, lang, """{"APP_BTN_KITAKU":"ただいま"}""");
+
+        var m = Messages.Load(lang, dir);
+
+        Assert.Equal("ja", m.Lang);
+        Assert.Equal(Messages.Load("ja")["APP_BTN_KITAKU"], m["APP_BTN_KITAKU"]);
+    }
+
+    [Theory]
+    [InlineData("x/../../zz")]
+    [InlineData(@"x\..\..\zz")]
+    [InlineData("sub/zz")]
+    public void Load_Optional_NameWithPath_DoesNotLeaveFolder(string lang)
+    {
+        using var folder = new TempFolder();
+        // 名前の決まりを見なければ読めてしまう場所に置く:
+        // <inner>/messages.x/../../zz.json は 1 つ上の zz.json，<inner>/messages.sub/zz.json は下のフォルダ
+        var inner = folder.P("inner");
+        Directory.CreateDirectory(Path.Combine(inner, "messages.sub"));
+        File.WriteAllText(Path.Combine(inner, "messages.sub", "zz.json"), """{"APP_BTN_KITAKU":"ただいま"}""");
+        File.WriteAllText(folder.P("zz.json"), """{"APP_BTN_KITAKU":"ただいま"}""");
+
+        var m = Messages.Load(lang, inner);
+
+        Assert.Equal("ja", m.Lang);
+        Assert.Equal(Messages.Load("ja")["APP_BTN_KITAKU"], m["APP_BTN_KITAKU"]);
+    }
+
+    [Fact]
+    public void Load_Optional_NameOf32CharsIsRead()
+    {
+        using var folder = new TempFolder();
+        const string lang = "a2345678901234567890123456789_12";
+        Assert.Equal(32, lang.Length);
+        Assert.Equal(lang, Messages.Load(lang, Put(folder, lang, """{"APP_BTN_KITAKU":"ただいま"}""")).Lang);
+    }
+
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("ja_kansai")]
+    public void Load_BuiltIn_IgnoresExternalFile(string lang)
+    {
+        using var folder = new TempFolder();
+        var dir = Put(folder, lang, """{"APP_BTN_KITAKU":"x"}""");
+
+        var m = Messages.Load(lang, dir);
+
+        Assert.Equal(lang, m.Lang);
+        Assert.Equal(Messages.Load(lang)["APP_BTN_KITAKU"], m["APP_BTN_KITAKU"]);
+    }
+
+    [Fact]
+    public void Load_Optional_AcceptsBom()
+    {
+        using var folder = new TempFolder();
+        var m = Messages.Load("zz", Put(folder, "zz", """{"APP_BTN_KITAKU":"ただいま"}""", bom: true));
+        Assert.Equal("zz", m.Lang);
+        Assert.Equal("ただいま", m["APP_BTN_KITAKU"]);
     }
 
     [Fact]

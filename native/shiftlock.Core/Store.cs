@@ -60,6 +60,17 @@ public sealed class Store(string dir)
         Retry(() => File.AppendAllText(P("events.log"), line, Utf8NoBom), "events.log に書けない");
     }
 
+    /// <summary>
+    /// events.log の行（無ければ空）．在るのに掴まれていて読めないときは（少し待ってやり直してから）StateBusyException．
+    /// 睡眠の記録・候補の答えを読む側が使う（読めなかったものを「記録なし」として進めない）．
+    /// </summary>
+    internal string[] EventLines()
+    {
+        string[] lines = [];
+        Retry(() => lines = ReadLines(P("events.log")), "events.log が読めない");
+        return lines;
+    }
+
     /// <summary>STOP.txt がある（enforce.stop_active）．</summary>
     public bool StopActive => File.Exists(P(StopFile)) || Directory.Exists(P(StopFile));
 
@@ -178,11 +189,21 @@ public sealed class Store(string dir)
     /// 出発は (乗務日, 行の時刻)（worked 行でメモが shuppatsu のもの），
     /// 帰宅は時刻（kitaku 行．メモ末尾の時刻，無い古い行は行の時刻．free-day の行も含み，clear は除く）．
     /// </summary>
-    public (HashSet<(string Day, string At)> Shuppatsu, HashSet<string> Kitaku) Departures()
+    public (HashSet<(string Day, string At)> Shuppatsu, HashSet<string> Kitaku) Departures() =>
+        DeparturesFrom(ReadLines(P("events.log")));
+
+    /// <summary>
+    /// Departures と同じ履歴．events.log が掴まれていて読めないときは（少し待ってやり直してから）StateBusyException．
+    /// 睡眠の候補の外出区間が使う（EventLines と同じ扱いにそろえる）．
+    /// </summary>
+    internal (HashSet<(string Day, string At)> Shuppatsu, HashSet<string> Kitaku) DeparturesOrBusy() =>
+        DeparturesFrom(EventLines());
+
+    private static (HashSet<(string Day, string At)> Shuppatsu, HashSet<string> Kitaku) DeparturesFrom(string[] lines)
     {
         var shuppatsu = new HashSet<(string Day, string At)>();
         var kitaku = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var line in ReadLines(P("events.log")))
+        foreach (var line in lines)
         {
             var parts = line.Split('\t');
             if (parts.Length < 3)
@@ -352,7 +373,7 @@ public sealed class Store(string dir)
     }
 
     /// <summary>events.log のメモの末尾にある時刻（store._memo_time）．無ければ null．</summary>
-    private static string? MemoTime(string memo)
+    internal static string? MemoTime(string memo)
     {
         var toks = memo.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         return toks.Length > 0 && TimeUtil.ParseIso(toks[^1]) is not null ? toks[^1] : null;

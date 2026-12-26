@@ -24,6 +24,8 @@ mood.csv
 # ---- 公開しないもの ----
 # 淫夢語録の文面（他者由来の語録なので配らない。手元にだけ置く）
 pc/shiftlock/i18n/inm.py
+# その書き出し（python3 pc/tools/export_native.py --optional inm --out <実行フォルダ> が作る。リポジトリの中には書かないが、念のため）
+messages.inm.json
 # Claude Code の出力（.claude/ は下の「Claude Code」の節で除外済み）
 Claude outputs/
 # 公開前に探す語の一覧（実名・ユーザー名など。tools/publish-public.sh が読む）

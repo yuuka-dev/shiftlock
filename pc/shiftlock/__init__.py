@@ -31,10 +31,10 @@ from .store import (Store, set_mark, departures, TICK_MIN, log_append, log_read,
 from .keywords import (KW_YASUMI, KW_UNDO, KW_OKITA, KW_KITAKU, KW_UNDO_FUZZY, KW_NERU, KW_STATUS, KW_SCHEDULE, KW_SHUPPATSU, RE_DAY, PAST_YASUMI, PAST_WORKED, RE_PAST, RE_YASUMI_PAID, RE_PAID, PAID_ON, PAID_OFF, RE_CLOCK, SLEEP_CLEAR)
 from .console import (WD_IN, WD_OUT, StdIO)
 from .plan import (no_sleep_intervals, latest_bedtime, Plan, is_workday, day_times, make_plan, plans, current, target_plan, phase_messages, last_past_plan)
-from .usage import (touch_usage, due_nag, recent_long_gap, pc_gaps, game_idle_limit, pc_active, shift_away)
+from .usage import (touch_usage, due_nag, recent_long_gap, pc_gaps, game_idle_limit, pc_active, shift_away, _gaps_from_ticks)
 from .autowake import (slept_before, maybe_auto_okita)
 from .intents import (norm_kw, LEARNED_KINDS, to_hira, norm_text, phrase_core, INTENT_PATTERNS, NEGATE, WEAK, REQUEST, AFFIRM, DENY, load_learned, learn, detect_intents, weak_intent, ASK_COOLDOWN, can_ask, set_pending, take_pending, clear_pending, learned_text, unlearn)
-from .confirm import (last_asked_unconfirmed, unconfirmed_shifts, mark_confirm_asked, can_ask_confirm, confirm_since, pick_unconfirmed, home_activity_minutes, confirm_text, kakunin_text)
+from .confirm import (last_asked_unconfirmed, unconfirmed_shifts, mark_confirm_asked, can_ask_confirm, confirm_since, pick_unconfirmed, home_activity_minutes, confirm_text, kakunin_text, shift_states, away_intervals)
 from .enforce import (STOP_FILE, ENFORCE_ACTIONS, CAUTION_ACTIONS, stop_active, enforce_state, set_enforce, enforce_terms, windows_confirm, enforce_declare, enforce_off, enforce_release, enforce_resume, enforce_suffix, enforce_status_text, enforce_due)
 from .limit import (LIMIT_ACTIONS, check_steps, limit_stages, read_games, agent_seems_running)
 from .notify import (NOTIFY_EVERY, SOUND_PRIORITY, resolve_sound, attach_sounds)
@@ -44,6 +44,7 @@ from .records import (answer_pending, apply_intents, undo_fuzzy, do_kitaku, do_n
 from .commands import (cmd_day, cmd_keyword, status_text)
 from .phone import (PHONE_MARKS, read_phone_marks, import_phone_marks, mood_str, read_mood)
 from .sleeplog import (SLEEP_PAIR_MAX_HOURS, SLEEP_REDO_HOURS, sleep_marks, sleep_sessions, parse_clock, record_sleep)
+from .sleepcand import (candidate_settings, answered_pieces, candidate_pieces, sleep_candidates, accept_candidate, dismiss_candidate, undo_candidate)
 from .hook import (run_hook)
 from .tick import (run_tick)
 from .cli import (day_cmd, main, RECORD_KEYWORD, record_cmd)
@@ -153,6 +154,8 @@ __all__ = [
     "home_activity_minutes",
     "confirm_text",
     "kakunin_text",
+    "shift_states",
+    "away_intervals",
     "STOP_FILE",
     "ENFORCE_ACTIONS",
     "CAUTION_ACTIONS",
@@ -208,6 +211,13 @@ __all__ = [
     "sleep_sessions",
     "parse_clock",
     "record_sleep",
+    "candidate_settings",
+    "answered_pieces",
+    "candidate_pieces",
+    "sleep_candidates",
+    "accept_candidate",
+    "dismiss_candidate",
+    "undo_candidate",
     "run_hook",
     "run_tick",
     "RECORD_KEYWORD",

@@ -1,14 +1,15 @@
 ﻿# リポジトリの pc/ から、実際に動いてるフォルダ（既定 %USERPROFILE%\shift-lock）へコードだけ反映する。
 # 記録データ（log/, state.json, shifts.json など）には一切さわらへん。
-#   powershell -ExecutionPolicy Bypass -File .\deploy.ps1            コードを反映して hook を入れ直す
+# Claude Code の hook も登録・更新せえへん（#27）．使う環境は，反映のあとに自分で install-hook を実行する（docs/pc-spec.md §5.1）．
+#   powershell -ExecutionPolicy Bypass -File .\deploy.ps1            コードを反映する
 #   powershell -ExecutionPolicy Bypass -File .\deploy.ps1 -Full      タスクとプロファイルも登録し直す
 #   powershell -ExecutionPolicy Bypass -File .\deploy.ps1 -DryRun    何がコピーされるかだけ表示
-#   powershell -ExecutionPolicy Bypass -File .\deploy.ps1 -SkipHook -Target <別のフォルダ>   hook の登録をせずにコピーだけ（動作確認用）
+#   powershell -ExecutionPolicy Bypass -File .\deploy.ps1 -Target <別のフォルダ>   別のフォルダへコピーだけ（動作確認用）
 param(
     [string]$Target = (Join-Path $env:USERPROFILE 'shift-lock'),
     [switch]$Full,
     [switch]$DryRun,
-    [switch]$SkipHook
+    [switch]$SkipHook   # 何もせえへん（前は hook の登録を飛ばす指定やった．古い呼び出しが落ちんように受けるだけ）
 )
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -65,13 +66,7 @@ if ($DryRun) { return }
 Get-ChildItem $Target -Include *.ps1, *.cmd -Recurse | Unblock-File
 Write-Output "反映した: $($files.Count) 個 + $($dirs -join ', ') の $ndir 個 -> $Target"
 
-# hook の本体（~/.claude/hooks にコピーされてる）を更新。WSL 側と Windows 側の設定を両方更新する
-$w = '/mnt/' + $Target.Substring(0, 1).ToLower() + $Target.Substring(2).Replace('\', '/')
-if ($SkipHook) { Write-Output "hook の登録は飛ばした（-SkipHook）" }
-else { & wsl.exe -e python3 "$w/shiftlock.py" install-hook --config "$w/shifts.json" }
-
 if ($Full) {
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Target 'install-task.ps1')
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Target 'install-profile.ps1')
 }
-Write-Output "Claude Code を開いてたら再起動してな"

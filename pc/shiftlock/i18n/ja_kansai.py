@@ -6,7 +6,7 @@
 - プレースホルダは名前付き `{name}` だけ（位置引数 `{}` と書式指定 `{x:g}` は使わない。数や日付は呼ぶ側で文字列にしてから渡す）。
   文字どおりの `{` `}` は `{{` `}}`
 - `_USER` はユーザーに見せる文、`_CTX` は Claude に渡す文脈（additionalContext）
-- 接頭辞は領域（モジュール）ごと: PHASE_ AUTOWAKE_ PHONE_ SLEEP_ INTENT_ RECORDS_ CONFIRM_ ENFORCE_ NOTIFY_ DAYS_ CMD_ STATUS_
+- 接頭辞は領域（モジュール）ごと: PHASE_ AUTOWAKE_ PHONE_ SLEEP_ SLEEPCAND_ INTENT_ RECORDS_ CONFIRM_ ENFORCE_ NOTIFY_ DAYS_ CMD_ STATUS_
   HOOK_ TICK_ CONFIG_ CONSOLE_ MENU_ CAL_ REPORT_ CLI_ TIME_。複数の領域で同じ文は COMMON_ に 1 つ置いて、
   各領域の名前（RECORDS_SHUPPATSU_NO_PLAN = COMMON_NO_PLAN など）から参照する（片方だけ変えたくなったらそこで分ける）
 - `M.X` は使う場所で毎回引く。モジュール直下で `LABEL = M.INTENT_LABEL` のように束縛しない（import 時の言語で固定されて、
@@ -73,6 +73,18 @@ SLEEP_RECORDED = PREFIX + "{when} に{what}、で記録したで（レポート�
 SLEEP_PAIR = " {start}〜{end}（{dur}）の睡眠として数えるで。"
 SLEEP_CLEARED = PREFIX + "{when} に{what}、の記録を消したで。"
 SLEEP_CLEAR_NONE = PREFIX + "{when} に{what}、の記録は無いで。"
+
+# ================================================================ sleepcand（睡眠の候補への答え。画面だけが出すので PREFIX は付けない）
+
+SLEEPCAND_RECORDED = "{start}〜{end}（{dur}）を睡眠として記録したで。"
+SLEEPCAND_RECORDED_SINGLE = "{start} に寝た、{end} に起きた、で記録したで。前後の記録と重なって、ひと続きの睡眠にはならへんかった。"
+SLEEPCAND_BAD_RANGE = "時刻は {start}〜{end} の中で、寝た時刻を起きた時刻より前にしてな。"
+SLEEPCAND_TOO_LONG = "{hours} 時間を超える睡眠は記録でけへんで。時刻を直してな。"
+SLEEPCAND_FUTURE = "まだ来てへん時刻は記録でけへんで。"
+SLEEPCAND_STALE = "候補が変わったで。一覧を見直してな。"
+SLEEPCAND_DISMISSED = "{start}〜{end} は睡眠にせえへん、で覚えたで。"
+SLEEPCAND_UNDONE = "{start}〜{end} の答えを取り消したで。"
+SLEEPCAND_UNDO_NONE = "取り消す答えが無いで。"
 
 # ================================================================ intents（話し言葉・学習）
 
@@ -650,6 +662,18 @@ APP_NEXT_HINT = "24 時間以内に始まる乗務を休みにするで。「や
 APP_BTN_YASUMI_NEXT = "今日休む"
 APP_BTN_YASUMI_NEXT_PAID = "今日休む（有給）"
 APP_BTN_DERU = "やっぱ出る"
+APP_NAV_SLEEP = "睡眠"
+APP_SLEEP_TITLE = "寝てたかもしれへん時間"
+APP_SLEEP_HINT = "PC を触ってへんかった時間やで。選んだもんだけ睡眠の記録にする。"
+APP_SLEEP_NONE = "候補は無いで。"
+APP_SLEEP_ROW = "{start} – {end}（{dur}）"
+APP_SLEEP_TOO_LONG = "{hours} 時間を超えてるで。時刻を直したら記録できる。"
+APP_BTN_SLEEP_YES = "睡眠にする"
+APP_BTN_SLEEP_EDIT = "時刻を直す"
+APP_BTN_SLEEP_NO = "ちゃう"
+APP_SLEEP_EDIT_START = "寝た"
+APP_SLEEP_EDIT_END = "起きた"
+APP_SLEEP_EDIT_RANGE = "{start}〜{end} の中で選んでな。"
 
 # ================================================================ agent（ネイティブ版の常駐。native/shiftlock.Agent）
 # Python 側では使わず、tools/export_native.py が JSON に書き出す。トレイのメニュー・確認・知らせ。

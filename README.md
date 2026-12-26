@@ -17,7 +17,7 @@
 
 ```powershell
 cd <このリポジトリを置いた場所>\pc
-powershell -ExecutionPolicy Bypass -File .\deploy.ps1          # コードを反映して hook を入れ直す
+powershell -ExecutionPolicy Bypass -File .\deploy.ps1          # コードを反映する（Claude Code の hook は登録しない）
 powershell -ExecutionPolicy Bypass -File .\deploy.ps1 -Full    # タスクとプロファイルも登録し直す
 ```
 

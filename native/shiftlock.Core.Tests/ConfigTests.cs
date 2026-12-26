@@ -35,6 +35,27 @@ public sealed class ConfigTests
     }
 
     [Fact]
+    public void Load_UsesOptionalMessagesNextToShiftsJson()
+    {
+        // 配らない言語（合成の zz）は shifts.json と同じフォルダの messages.zz.json で上書きする
+        using var folder = Folder("""{"lang":"zz"}""");
+        File.WriteAllText(folder.P("messages.zz.json"), """{"APP_BTN_KITAKU":"ただいま"}""");
+
+        var cfg = ShiftConfig.Load(folder.ShiftsJson);
+
+        Assert.Equal("zz", cfg.Lang);
+        Assert.Equal("ただいま", cfg.Msg["APP_BTN_KITAKU"]);
+        Assert.Equal(Messages.Load("ja")["APP_NO_SHIFT"], cfg.Msg["APP_NO_SHIFT"]);
+    }
+
+    [Fact]
+    public void Load_OptionalLangWithoutFile_IsJa()
+    {
+        using var folder = Folder("""{"lang":"zz"}""");
+        Assert.Equal("ja", ShiftConfig.Load(folder.ShiftsJson).Lang);
+    }
+
+    [Fact]
     public void Load_MergesAppsRegistered()
     {
         using var folder = Folder("""{"apps":{"registered":{"code.exe":"dev"}}}""");

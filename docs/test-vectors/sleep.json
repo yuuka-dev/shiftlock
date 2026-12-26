@@ -1,0 +1,6192 @@
+{
+ "marks": [
+  {
+   "name": "記録が無い（events.log も mood.csv も無い）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    }
+   },
+   "input": {},
+   "expect": {
+    "marks": [],
+    "sessions": []
+   }
+  },
+  {
+   "name": "乗務日: sleep_at はメモの時刻、okita はメモの終わりの時刻",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T08:00\t2026-12-02\tsleep_at\tclaude 2026-12-02T08:00\n2026-12-02T13:00\t2026-12-02\tokita\tneru 08:00-13:00\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T08:00",
+      "neru"
+     ],
+     [
+      "2026-12-02T13:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-02T08:00",
+      "okita": "2026-12-02T13:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "聞き返しで行の時刻が遅れていても、メモの時刻で読む",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T08:20\t2026-12-02\tsleep_at\tclaude 2026-12-02T07:55\n2026-12-02T13:20\t2026-12-02\tokita\tneru 07:55-13:05\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T07:55",
+      "neru"
+     ],
+     [
+      "2026-12-02T13:05",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-02T07:55",
+      "okita": "2026-12-02T13:05"
+     }
+    ]
+   }
+  },
+  {
+   "name": "乗務のない日（free-day）は行の時刻",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-05T23:00\t-\tneru\tfree-day\n2026-12-06T08:30\t-\tokita\tfree-day\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-05T23:00",
+      "neru"
+     ],
+     [
+      "2026-12-06T08:30",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-05T23:00",
+      "okita": "2026-12-06T08:30"
+     }
+    ]
+   }
+  },
+  {
+   "name": "行の時刻の秒は切り捨てる。CRLF の行も読む",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-05T23:00:45\t-\tneru\tfree-day\r\n2026-12-06T08:30:59\t-\tokita\tfree-day\r\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-05T23:00",
+      "neru"
+     ],
+     [
+      "2026-12-06T08:30",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-05T23:00",
+      "okita": "2026-12-06T08:30"
+     }
+    ]
+   }
+  },
+  {
+   "name": "今のなし（undo）: 同じ乗務日の直前の同じ種類を戻す",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T08:00\t2026-12-02\tsleep_at\tclaude 2026-12-02T08:00\n2026-12-02T13:00\t2026-12-02\tokita\tneru 08:00-13:00\n2026-12-04T07:05\t2026-12-04\tsleep_at\tclaude 2026-12-04T07:05\n2026-12-04T07:06\t2026-12-04\tundo\tneru\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T08:00",
+      "neru"
+     ],
+     [
+      "2026-12-02T13:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-02T08:00",
+      "okita": "2026-12-02T13:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "今のなし: 起きた を戻す",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T08:00\t2026-12-02\tsleep_at\tclaude 2026-12-02T08:00\n2026-12-02T13:00\t2026-12-02\tokita\tneru 08:00-13:00\n2026-12-02T13:05\t2026-12-02\tundo\tokita\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T08:00",
+      "neru"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-02T08:00",
+      "okita": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "今のなし: 乗務のない日（乗務日が -）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-05T23:00\t-\tneru\tfree-day\n2026-12-05T23:01\t-\tundo\tneru\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [],
+    "sessions": []
+   }
+  },
+  {
+   "name": "今のなし: メモがカンマ区切り（寝た と 起きた の両方を戻す）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T08:00\t2026-12-02\tsleep_at\tclaude 2026-12-02T08:00\n2026-12-02T08:01\t2026-12-02\tokita\t\n2026-12-02T08:02\t2026-12-02\tundo\tneru,okita\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [],
+    "sessions": []
+   }
+  },
+  {
+   "name": "今のなし: ちょうど 80 分前の記録は戻す",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T10:00\t2026-12-02\tokita\t\n2026-12-02T11:20\t2026-12-02\tundo\tokita\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [],
+    "sessions": []
+   }
+  },
+  {
+   "name": "今のなし: 81 分前の記録は戻さない（記録されなかった発言への 今のなし）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T10:00\t2026-12-02\tokita\t\n2026-12-02T11:21\t2026-12-02\tundo\tokita\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T10:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": null,
+      "okita": "2026-12-02T10:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "今のなし: 見るのは直前の 1 件だけ（古ければ、その前の記録も戻さない）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T08:00\t2026-12-02\tokita\t\n2026-12-02T09:00\t2026-12-02\tokita\t\n2026-12-02T09:30\t2026-12-02\tundo\tokita\n2026-12-02T09:40\t2026-12-02\tundo\tokita\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T08:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": null,
+      "okita": "2026-12-02T08:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "今のなし: 別の乗務日・別の種類の記録は戻さない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T10:00\t2026-12-02\tokita\t\n2026-12-03T10:10\t2026-12-03\tundo\tokita\n2026-12-02T10:20\t2026-12-02\tundo\tneru\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T10:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": null,
+      "okita": "2026-12-02T10:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "今のなし: 行より後の時刻の記録は戻さない（時計が戻った）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T10:00\t2026-12-02\tokita\t\n2026-12-02T09:50\t2026-12-02\tundo\tokita\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T10:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": null,
+      "okita": "2026-12-02T10:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "今のなし: 後から足した記録（late）は対象外",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-05T23:00\t-\tneru\tlate shl\n2026-12-05T23:10\t-\tundo\tneru\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-05T23:00",
+      "neru"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-05T23:00",
+      "okita": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "今のなし: 同じ分の iPhone の記録は残る",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "mood_file": "{DIR}/mood.csv"
+    },
+    "mood.csv": "2026-12-05 23:00,neru,\n",
+    "events.log": "2026-12-05T23:00\t-\tneru\tfree-day\n2026-12-05T23:01\t-\tundo\tneru\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-05T23:00",
+      "neru"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-05T23:00",
+      "okita": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "今のなし: iPhone から取り込んだ行（メモが phone）は対象外",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T13:05\t2026-12-02\tokita\tphone 08:10-13:05\n2026-12-02T13:10\t2026-12-02\tundo\tokita\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T13:05",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": null,
+      "okita": "2026-12-02T13:05"
+     }
+    ]
+   }
+  },
+  {
+   "name": "自動の 起きた（メモが auto）は数えない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T14:00\t2026-12-02\tokita\tauto 08:00-14:00\n2026-12-03T15:00\t2026-12-03\tokita\t\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-03T15:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": null,
+      "okita": "2026-12-03T15:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "取消（clear）: 同じ時刻・同じ種類を消す。iPhone の分も消える",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "mood_file": "{DIR}/mood.csv"
+    },
+    "mood.csv": "2026-12-05 23:00,neru,\n2026-12-06 07:00,okita,\n",
+    "events.log": "2026-12-06T22:00\t-\tneru\tlate shl\n2026-12-06T22:00\t-\tneru\tclear shl\n2026-12-05T23:00\t-\tneru\tclear shl\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-06T07:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": null,
+      "okita": "2026-12-06T07:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "取消のあとの入れ直し（late）は有効",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-06T22:00\t-\tneru\tlate shl\n2026-12-06T22:00\t-\tneru\tclear shl\n2026-12-06T22:00\t-\tneru\tlate shl\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-06T22:00",
+      "neru"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-06T22:00",
+      "okita": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "取消のあとに取り込まれた iPhone の行（メモが phone）は戻さない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T13:05\t2026-12-02\tokita\tphone 08:10-13:05\n2026-12-02T13:05\t2026-12-02\tokita\tclear shl\n2026-12-02T13:05\t2026-12-02\tokita\tphone 08:10-13:05\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [],
+    "sessions": []
+   }
+  },
+  {
+   "name": "取消のあとの Claude への発言は有効（そのあとの iPhone の行も数える）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T13:05\t2026-12-02\tokita\tclear shl\n2026-12-02T13:05\t2026-12-02\tokita\tneru 08:10-13:05\n2026-12-02T13:05\t2026-12-02\tokita\tphone 08:10-13:05\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T13:05",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": null,
+      "okita": "2026-12-02T13:05"
+     }
+    ]
+   }
+  },
+  {
+   "name": "取消は行の時刻で消す（メモの終わりの時刻ではない）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T13:20\t2026-12-02\tokita\tneru 07:55-13:05\n2026-12-02T13:20\t2026-12-02\tokita\tclear shl\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T13:05",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": null,
+      "okita": "2026-12-02T13:05"
+     }
+    ]
+   }
+  },
+  {
+   "name": "壊れた行・知らない種類・値を消しただけの sleep_at は無視",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "こわれた行\n2026-12-02T08:00\t2026-12-02\tsleep_at\tclear\nxx\t-\tneru\tfree-day\n2026-12-02T08:00\t2026-12-02\tsleep_at\tclaude 2026-12-02T07:55\n2026-12-02T18:00\t2026-12-02\tyasumi\t\n2026-12-02T19:00\t-\n2026-12-02T20:00\t-\tsleep_cand\tno 2026-12-02T01:00/2026-12-02T05:00 app\n\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T07:55",
+      "neru"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-02T07:55",
+      "okita": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "メモの無い行（3 列だけ）は行の時刻",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-02T09:00\t-\tokita\n2026-12-02T01:00\t-\tneru\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T01:00",
+      "neru"
+     ],
+     [
+      "2026-12-02T09:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-02T01:00",
+      "okita": "2026-12-02T09:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "古い形式: 時刻の無い sleep_at（claude は行の時刻・phone は使わない）と okita のメモの終わり",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "mood_file": "{DIR}/mood.csv"
+    },
+    "mood.csv": "2026-12-03 06:10,neru,\n2026-12-03 09:40,okita,\n",
+    "events.log": "2026-12-03T06:13\t2026-12-03\tsleep_at\tphone\n2026-12-03T09:55\t2026-12-03\tokita\tphone 06:10-09:40\n2026-12-03T11:15\t2026-12-03\tsleep_at\tclaude\n2026-12-03T19:30\t2026-12-03\tokita\tneru 11:15-19:30\n2026-12-04T08:00\t2026-12-04\tsleep_at\tclaude 2026-12-04T07:30\n2026-12-05T00:10\t2026-12-04\tokita\tneru 07:30-23:55\n2026-12-07T09:00\t2026-12-07\tokita\tneru 99:99-88:77\n2026-12-08T09:00\t2026-12-08\tokita\tneru 7:05-8:5\n2026-12-09T09:00\t-\tneru\tfree-day 01:00-02:00\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-03T06:10",
+      "neru"
+     ],
+     [
+      "2026-12-03T09:40",
+      "okita"
+     ],
+     [
+      "2026-12-03T11:15",
+      "neru"
+     ],
+     [
+      "2026-12-03T19:30",
+      "okita"
+     ],
+     [
+      "2026-12-04T07:30",
+      "neru"
+     ],
+     [
+      "2026-12-04T23:55",
+      "okita"
+     ],
+     [
+      "2026-12-07T09:00",
+      "okita"
+     ],
+     [
+      "2026-12-08T09:00",
+      "okita"
+     ],
+     [
+      "2026-12-09T09:00",
+      "neru"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-03T06:10",
+      "okita": "2026-12-03T09:40"
+     },
+     {
+      "neru": "2026-12-03T11:15",
+      "okita": "2026-12-03T19:30"
+     },
+     {
+      "neru": "2026-12-04T07:30",
+      "okita": "2026-12-04T23:55"
+     },
+     {
+      "neru": null,
+      "okita": "2026-12-07T09:00"
+     },
+     {
+      "neru": null,
+      "okita": "2026-12-08T09:00"
+     },
+     {
+      "neru": "2026-12-09T09:00",
+      "okita": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "mood.csv だけ（日本語の印・気分の行・ただいま は拾わない。同じ行の重複は 1 つ）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "mood_file": "{DIR}/mood.csv"
+    },
+    "mood.csv": "2026-12-02 08:10,neru,\n2026-12-02 13:05,okita,\n2026-12-05 23:00,ねる,\n2026-12-06 09:00,おきた,\n2026-12-06 09:00,起きた,\n2026-12-06 09:01,-1,だるい\n2026-12-06 10:00,ただいま,\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T08:10",
+      "neru"
+     ],
+     [
+      "2026-12-02T13:05",
+      "okita"
+     ],
+     [
+      "2026-12-05T23:00",
+      "neru"
+     ],
+     [
+      "2026-12-06T09:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-02T08:10",
+      "okita": "2026-12-02T13:05"
+     },
+     {
+      "neru": "2026-12-05T23:00",
+      "okita": "2026-12-06T09:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "取り込み済み（events.log）と mood.csv の両方にあっても 1 回だけ",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "mood_file": "{DIR}/mood.csv"
+    },
+    "mood.csv": "2026-12-02 08:10,neru,\n2026-12-02 13:05,okita,\n",
+    "events.log": "2026-12-02T13:10\t2026-12-02\tsleep_at\tphone 2026-12-02T08:10\n2026-12-02T13:05\t2026-12-02\tokita\tphone 08:10-13:05\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-02T08:10",
+      "neru"
+     ],
+     [
+      "2026-12-02T13:05",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-02T08:10",
+      "okita": "2026-12-02T13:05"
+     }
+    ]
+   }
+  },
+  {
+   "name": "組: 片方だけの記録はそのまま残す",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-06T23:00\t-\tneru\tlate shl\n2026-12-08T07:00\t-\tokita\tlate shl\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-06T23:00",
+      "neru"
+     ],
+     [
+      "2026-12-08T07:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-06T23:00",
+      "okita": null
+     },
+     {
+      "neru": null,
+      "okita": "2026-12-08T07:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "組: ちょうど 24 時間は組む",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-07T15:00\t-\tneru\tlate shl\n2026-12-08T15:00\t-\tokita\tlate shl\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-07T15:00",
+      "neru"
+     ],
+     [
+      "2026-12-08T15:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-07T15:00",
+      "okita": "2026-12-08T15:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "組: 24 時間を 1 分でも超えたら組まない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-07T15:00\t-\tneru\tlate shl\n2026-12-08T15:01\t-\tokita\tlate shl\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-07T15:00",
+      "neru"
+     ],
+     [
+      "2026-12-08T15:01",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-07T15:00",
+      "okita": null
+     },
+     {
+      "neru": null,
+      "okita": "2026-12-08T15:01"
+     }
+    ]
+   }
+  },
+  {
+   "name": "組: 寝た の言い直し（ちょうど 2 時間）は後のほうを採る",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-06T23:00\t-\tneru\tlate shl\n2026-12-07T01:00\t-\tneru\tlate shl\n2026-12-07T07:00\t-\tokita\tlate shl\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-06T23:00",
+      "neru"
+     ],
+     [
+      "2026-12-07T01:00",
+      "neru"
+     ],
+     [
+      "2026-12-07T07:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-07T01:00",
+      "okita": "2026-12-07T07:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "組: 離れた 寝た（2 時間 1 分）は別の睡眠。前のほうは起きた時刻なし",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-06T23:00\t-\tneru\tlate shl\n2026-12-07T01:01\t-\tneru\tlate shl\n2026-12-07T07:00\t-\tokita\tlate shl\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-06T23:00",
+      "neru"
+     ],
+     [
+      "2026-12-07T01:01",
+      "neru"
+     ],
+     [
+      "2026-12-07T07:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-06T23:00",
+      "okita": null
+     },
+     {
+      "neru": "2026-12-07T01:01",
+      "okita": "2026-12-07T07:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "組: 起きた の重複（ちょうど 2 時間）は最初の 1 回だけ",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-06T23:00\t-\tneru\tlate shl\n2026-12-07T07:00\t-\tokita\tlate shl\n2026-12-07T09:00\t-\tokita\tlate shl\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-06T23:00",
+      "neru"
+     ],
+     [
+      "2026-12-07T07:00",
+      "okita"
+     ],
+     [
+      "2026-12-07T09:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-06T23:00",
+      "okita": "2026-12-07T07:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "組: 離れた 起きた（2 時間 1 分）は寝た時刻の分からない起床として残す",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-06T23:00\t-\tneru\tlate shl\n2026-12-07T07:00\t-\tokita\tlate shl\n2026-12-07T09:01\t-\tokita\tlate shl\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-06T23:00",
+      "neru"
+     ],
+     [
+      "2026-12-07T07:00",
+      "okita"
+     ],
+     [
+      "2026-12-07T09:01",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-06T23:00",
+      "okita": "2026-12-07T07:00"
+     },
+     {
+      "neru": null,
+      "okita": "2026-12-07T09:01"
+     }
+    ]
+   }
+  },
+  {
+   "name": "組: 寝た時刻の無い 起きた が続く（重複は直前の 起きた から数える）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-07T07:00\t-\tokita\tlate shl\n2026-12-07T08:30\t-\tokita\tlate shl\n2026-12-07T10:00\t-\tokita\tlate shl\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-07T07:00",
+      "okita"
+     ],
+     [
+      "2026-12-07T08:30",
+      "okita"
+     ],
+     [
+      "2026-12-07T10:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": null,
+      "okita": "2026-12-07T07:00"
+     },
+     {
+      "neru": null,
+      "okita": "2026-12-07T10:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "組: 順番がばらばらの行・同じ時刻の重複",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "events.log": "2026-12-07T07:00\t-\tokita\tlate shl\n2026-12-06T23:00\t-\tneru\tlate shl\n2026-12-06T23:00\t-\tneru\tlate shl\n2026-12-07T07:00\t-\tneru\tlate shl\n"
+   },
+   "input": {},
+   "expect": {
+    "marks": [
+     [
+      "2026-12-06T23:00",
+      "neru"
+     ],
+     [
+      "2026-12-07T07:00",
+      "neru"
+     ],
+     [
+      "2026-12-07T07:00",
+      "okita"
+     ]
+    ],
+    "sessions": [
+     {
+      "neru": "2026-12-06T23:00",
+      "okita": null
+     },
+     {
+      "neru": "2026-12-07T07:00",
+      "okita": "2026-12-07T07:00"
+     }
+    ]
+   }
+  }
+ ],
+ "settings": [
+  {
+   "name": "既定（2 時間・7 日）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 7200.0,
+    "lookback_days": 7
+   }
+  },
+  {
+   "name": "小数の時間・日数",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "min_hours": 1.5,
+      "lookback_days": 3
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 5400.0,
+    "lookback_days": 3
+   }
+  },
+  {
+   "name": "日数の小数は切り捨て",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "lookback_days": 3.9
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 7200.0,
+    "lookback_days": 3
+   }
+  },
+  {
+   "name": "1 未満の日数は既定",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "lookback_days": 0.5
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 7200.0,
+    "lookback_days": 7
+   }
+  },
+  {
+   "name": "文字列は既定",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "min_hours": "長め",
+      "lookback_days": "3"
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 7200.0,
+    "lookback_days": 7
+   }
+  },
+  {
+   "name": "0 は既定",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "min_hours": 0,
+      "lookback_days": 0
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 7200.0,
+    "lookback_days": 7
+   }
+  },
+  {
+   "name": "負の数は既定",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "min_hours": -1,
+      "lookback_days": -1
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 7200.0,
+    "lookback_days": 7
+   }
+  },
+  {
+   "name": "null は既定",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "min_hours": null,
+      "lookback_days": null
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 7200.0,
+    "lookback_days": 7
+   }
+  },
+  {
+   "name": "真偽値は既定",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "min_hours": true,
+      "lookback_days": true
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 7200.0,
+    "lookback_days": 7
+   }
+  },
+  {
+   "name": "大きすぎる時間は 366 日ぶんに丸める（1e308）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "min_hours": 1e+308
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 31622400.0,
+    "lookback_days": 7
+   }
+  },
+  {
+   "name": "大きすぎる時間は 366 日ぶんに丸める（10 の 12 乗）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "min_hours": 1000000000000
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 31622400.0,
+    "lookback_days": 7
+   }
+  },
+  {
+   "name": "大きすぎる時間は 366 日ぶんに丸める（上限 + 1）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "min_hours": 8785
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 31622400.0,
+    "lookback_days": 7
+   }
+  },
+  {
+   "name": "上限ちょうどはそのまま",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "min_hours": 8784
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 31622400.0,
+    "lookback_days": 7
+   }
+  },
+  {
+   "name": "日数は 31 まで",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "lookback_days": 10000
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 7200.0,
+    "lookback_days": 31
+   }
+  },
+  {
+   "name": "桁の多すぎる整数は既定",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "min_hours": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      "lookback_days": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 7200.0,
+    "lookback_days": 7
+   }
+  },
+  {
+   "name": "節が辞書でない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": "x"
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 7200.0,
+    "lookback_days": 7
+   }
+  },
+  {
+   "name": "日数は見張りの記録の保存期間まで",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "lookback_days": 20
+     },
+     "retention": {
+      "days_keep": 60,
+      "log_keep_days": 10,
+      "events_keep_days": 365
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 7200.0,
+    "lookback_days": 10
+   }
+  },
+  {
+   "name": "日数は events.log の保存期間まで",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "lookback_days": 20
+     },
+     "retention": {
+      "days_keep": 60,
+      "log_keep_days": 180,
+      "events_keep_days": 5
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 7200.0,
+    "lookback_days": 5
+   }
+  },
+  {
+   "name": "保存期間の値が壊れていたら保存期間の既定で比べる",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "lookback_days": 20
+     },
+     "retention": {
+      "days_keep": 60,
+      "log_keep_days": "x",
+      "events_keep_days": 0
+     }
+    }
+   },
+   "input": {},
+   "expect": {
+    "min_seconds": 7200.0,
+    "lookback_days": 20
+   }
+  }
+ ],
+ "spans": [
+  {
+   "name": "記録が 1 行も無い",
+   "files": {},
+   "input": {
+    "keep_holes": true,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": []
+   },
+   "expect": {
+    "gaps": []
+   }
+  },
+  {
+   "name": "穴（見張りが止まっていた間）を無操作として続ける",
+   "files": {},
+   "input": {
+    "keep_holes": true,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-09T23:15:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-09T23:20:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T07:12:00",
+      "idle": 120,
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-09T23:20:00",
+      "2026-12-10T07:10:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "レポートの読み方（穴は区間にしない）",
+   "files": {},
+   "input": {
+    "keep_holes": false,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-09T23:15:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-09T23:20:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T07:12:00",
+      "idle": 120,
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": []
+   }
+  },
+  {
+   "name": "穴の前に無操作の行があれば、元の開始のまま続ける",
+   "files": {},
+   "input": {
+    "keep_holes": true,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-09T23:20:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-09T23:25:00",
+      "idle": 300,
+      "game": 0
+     },
+     {
+      "t": "2026-12-09T23:30:00",
+      "idle": 600,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T07:12:00",
+      "idle": 120,
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-09T23:20:00",
+      "2026-12-10T07:10:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "穴の中の入力で区切る",
+   "files": {},
+   "input": {
+    "keep_holes": true,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-09T23:20:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T05:00:00",
+      "idle": 7200,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T08:02:00",
+      "idle": 120,
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-09T23:20:00",
+      "2026-12-10T03:00:00"
+     ],
+     [
+      "2026-12-10T03:00:00",
+      "2026-12-10T08:00:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "開いたままの終わりは最後の行の時刻",
+   "files": {},
+   "input": {
+    "keep_holes": true,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-09T23:20:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T07:00:00",
+      "idle": 27600,
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-09T23:20:00",
+      "2026-12-10T07:00:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "最初の行が無操作なら最後の入力（t − idle）まで遡る",
+   "files": {},
+   "input": {
+    "keep_holes": true,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-10T07:00:00",
+      "idle": 27600,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T07:05:00",
+      "idle": 0,
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-09T23:20:00",
+      "2026-12-10T07:05:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "レポートの読み方: 穴で区間を打ち切り、穴の前後はつながない",
+   "files": {},
+   "input": {
+    "keep_holes": false,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-09T22:00:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-09T22:05:00",
+      "idle": 300,
+      "game": 0
+     },
+     {
+      "t": "2026-12-09T22:10:00",
+      "idle": 600,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T07:00:00",
+      "idle": 32400,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T07:05:00",
+      "idle": 60,
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-09T22:00:00",
+      "2026-12-09T22:10:00"
+     ],
+     [
+      "2026-12-09T22:00:00",
+      "2026-12-10T07:04:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "同じ行を穴つきで読む",
+   "files": {},
+   "input": {
+    "keep_holes": true,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-09T22:00:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-09T22:05:00",
+      "idle": 300,
+      "game": 0
+     },
+     {
+      "t": "2026-12-09T22:10:00",
+      "idle": 600,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T07:00:00",
+      "idle": 32400,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T07:05:00",
+      "idle": 60,
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-09T22:00:00",
+      "2026-12-10T07:04:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "入力を 5 分枠で拾えたとき（次の行が触っている）",
+   "files": {},
+   "input": {
+    "keep_holes": true,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-09T23:20:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T03:00:00",
+      "idle": 13200,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T03:05:00",
+      "idle": 180,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T03:10:00",
+      "idle": 480,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T07:12:00",
+      "idle": 120,
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-09T23:20:00",
+      "2026-12-10T03:02:00"
+     ],
+     [
+      "2026-12-10T03:02:00",
+      "2026-12-10T07:10:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "入力を拾えなかったとき（行が遅れた）も同じ時刻で区切る",
+   "files": {},
+   "input": {
+    "keep_holes": true,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-09T23:20:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T03:00:00",
+      "idle": 13200,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T03:08:00",
+      "idle": 360,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T03:13:00",
+      "idle": 660,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T07:12:00",
+      "idle": 120,
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-09T23:20:00",
+      "2026-12-10T03:02:00"
+     ],
+     [
+      "2026-12-10T03:02:00",
+      "2026-12-10T07:10:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "ゲームを起動したまま: 上限を超えたら最後の入力まで遡る。終わりは行の時刻",
+   "files": {},
+   "input": {
+    "keep_holes": true,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-09T23:00:00",
+      "idle": 0,
+      "game": 1
+     },
+     {
+      "t": "2026-12-09T23:05:00",
+      "idle": 300,
+      "game": 1
+     },
+     {
+      "t": "2026-12-10T06:00:00",
+      "idle": 25200,
+      "game": 1
+     },
+     {
+      "t": "2026-12-10T07:02:00",
+      "idle": 120,
+      "game": 1
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-09T23:00:00",
+      "2026-12-10T07:02:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "ゲームを起動したまま: 上限なしなら触っている扱い",
+   "files": {},
+   "input": {
+    "keep_holes": true,
+    "game_idle_minutes": null,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-09T23:00:00",
+      "idle": 0,
+      "game": 1
+     },
+     {
+      "t": "2026-12-09T23:05:00",
+      "idle": 300,
+      "game": 1
+     },
+     {
+      "t": "2026-12-10T06:00:00",
+      "idle": 25200,
+      "game": 1
+     },
+     {
+      "t": "2026-12-10T07:02:00",
+      "idle": 120,
+      "game": 1
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-09T23:05:00",
+      "2026-12-10T06:00:00"
+     ],
+     [
+      "2026-12-10T06:00:00",
+      "2026-12-10T07:02:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "ゲームを起動したまま: レポートの読み方",
+   "files": {},
+   "input": {
+    "keep_holes": false,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-09T23:00:00",
+      "idle": 0,
+      "game": 1
+     },
+     {
+      "t": "2026-12-09T23:05:00",
+      "idle": 300,
+      "game": 1
+     },
+     {
+      "t": "2026-12-10T06:00:00",
+      "idle": 25200,
+      "game": 1
+     },
+     {
+      "t": "2026-12-10T07:02:00",
+      "idle": 120,
+      "game": 1
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-09T23:00:00",
+      "2026-12-10T06:00:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "外出区間の中はゲームが起動していても idle だけで見る",
+   "files": {},
+   "input": {
+    "keep_holes": false,
+    "game_idle_minutes": 180,
+    "away": [
+     [
+      "2026-12-10T16:02",
+      "2026-12-10T16:12"
+     ]
+    ],
+    "rows": [
+     {
+      "t": "2026-12-10T16:00:00",
+      "idle": 0,
+      "game": 1
+     },
+     {
+      "t": "2026-12-10T16:05:00",
+      "idle": 300,
+      "game": 1
+     },
+     {
+      "t": "2026-12-10T16:10:00",
+      "idle": 600,
+      "game": 1
+     },
+     {
+      "t": "2026-12-10T16:15:00",
+      "idle": 0,
+      "game": 1
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-10T16:00:00",
+      "2026-12-10T16:15:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "外出区間が無ければゲーム中は触っている扱い",
+   "files": {},
+   "input": {
+    "keep_holes": false,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-10T16:00:00",
+      "idle": 0,
+      "game": 1
+     },
+     {
+      "t": "2026-12-10T16:05:00",
+      "idle": 300,
+      "game": 1
+     },
+     {
+      "t": "2026-12-10T16:10:00",
+      "idle": 600,
+      "game": 1
+     },
+     {
+      "t": "2026-12-10T16:15:00",
+      "idle": 0,
+      "game": 1
+     }
+    ]
+   },
+   "expect": {
+    "gaps": []
+   }
+  },
+  {
+   "name": "時刻が前後した行・負の idle",
+   "files": {},
+   "input": {
+    "keep_holes": true,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-10T07:00:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T06:00:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T09:30:00",
+      "idle": -5,
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-10T06:00:00",
+      "2026-12-10T09:30:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "時刻が前後した行・負の idle（レポートの読み方）",
+   "files": {},
+   "input": {
+    "keep_holes": false,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-10T07:00:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T06:00:00",
+      "idle": 0,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T09:30:00",
+      "idle": -5,
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": []
+   }
+  },
+  {
+   "name": "壊れた idle（文字列・null・キー無し・大きすぎる値・配列）は触っている扱い",
+   "files": {},
+   "input": {
+    "keep_holes": true,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-10T01:00:00",
+      "idle": "こわれた",
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T01:05:00",
+      "idle": null,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T01:10:00"
+     },
+     {
+      "t": "2026-12-10T05:00:00",
+      "idle": 6000000,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T09:00:00",
+      "idle": 1e+300,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T09:05:00",
+      "idle": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T09:10:00",
+      "idle": "600",
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T09:15:00",
+      "idle": true,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T12:05:00",
+      "idle": 5184001,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T12:10:00",
+      "idle": 0.5,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T12:15:00",
+      "idle": [
+       1
+      ],
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-10T01:10:00",
+      "2026-12-10T05:00:00"
+     ],
+     [
+      "2026-12-10T05:00:00",
+      "2026-12-10T09:00:00"
+     ],
+     [
+      "2026-12-10T09:00:00",
+      "2026-12-10T09:14:59"
+     ],
+     [
+      "2026-12-10T09:14:59",
+      "2026-12-10T12:05:00"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "壊れた idle（レポートの読み方）",
+   "files": {},
+   "input": {
+    "keep_holes": false,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-10T01:00:00",
+      "idle": "こわれた",
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T01:05:00",
+      "idle": null,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T01:10:00"
+     },
+     {
+      "t": "2026-12-10T05:00:00",
+      "idle": 6000000,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T09:00:00",
+      "idle": 1e+300,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T09:05:00",
+      "idle": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T09:10:00",
+      "idle": "600",
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T09:15:00",
+      "idle": true,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T12:05:00",
+      "idle": 5184001,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T12:10:00",
+      "idle": 0.5,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T12:15:00",
+      "idle": [
+       1
+      ],
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-10T09:00:00",
+      "2026-12-10T09:14:59"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "秒つきの時刻",
+   "files": {},
+   "input": {
+    "keep_holes": true,
+    "game_idle_minutes": 180,
+    "away": [],
+    "rows": [
+     {
+      "t": "2026-12-09T23:20:40",
+      "idle": 5,
+      "game": 0
+     },
+     {
+      "t": "2026-12-10T07:10:50",
+      "idle": 28200,
+      "game": 0
+     }
+    ]
+   },
+   "expect": {
+    "gaps": [
+     [
+      "2026-12-09T23:20:35",
+      "2026-12-09T23:20:50"
+     ],
+     [
+      "2026-12-09T23:20:50",
+      "2026-12-10T07:10:50"
+     ]
+    ]
+   }
+  }
+ ],
+ "candidates": [
+  {
+   "name": "入れた直後（log も events.log も無い）: 候補は空で、state.json も作らない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    }
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [],
+    "candidates": [],
+    "state": null
+   }
+  },
+  {
+   "name": "見張りの記録が 1 行だけ: 無操作区間が無い",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-10T07:25:00\", \"idle\": 0, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "PC を切って寝た夜",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T07:10"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "年をまたぐ夜（見張りの記録が 2 つの月のファイルに分かれる）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-31T23:20:00\", \"idle\": 0, \"game\": 0}\n",
+    "log/pc-2027-01.jsonl": "{\"t\": \"2027-01-01T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2027-01-01T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-31T23:20",
+      "2027-01-01T07:10"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-31T23:20",
+      "end": "2027-01-01T07:10",
+      "piece_start": "2026-12-31T23:20",
+      "piece_end": "2027-01-01T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-31"
+    }
+   }
+  },
+  {
+   "name": "かけらの中の 寝た時刻だけ の記録に開始を合わせる",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-09T23:30\t-\tneru\tfree-day\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T07:10"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:30",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "かけらの中の 起きた時刻だけ の記録に終わりを合わせる",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-10T06:40\t-\tokita\tfree-day\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T07:10"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T06:40",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "かけらより前の 寝た時刻だけ の記録は使わない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-09T23:00\t-\tneru\tfree-day\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T07:10"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "かけらより後の 起きた時刻だけ の記録は使わない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-10T07:20\t-\tokita\tfree-day\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T07:10"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "かけらを含む睡眠の記録があれば出ない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-09T23:00\t-\tneru\tfree-day\n2026-12-10T07:20\t-\tokita\tfree-day\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "かけらの中の睡眠の記録を引いた残りが短ければ出ない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-09T23:30\t-\tneru\tfree-day\n2026-12-10T07:00\t-\tokita\tfree-day\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-09T23:30"
+     ],
+     [
+      "2026-12-10T07:00",
+      "2026-12-10T07:10"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "合わせた後の長さが最短の長さ未満なら出ない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-10T05:30\t-\tneru\tfree-day\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T07:10"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "いまより後の時刻の記録は見ない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-09T23:30\t-\tneru\tlate shl\n2026-12-10T07:40\t-\tokita\tlate shl\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T07:10"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:30",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "Claude へのプロンプトで区切る（1 分ぶん）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-10T13:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T18:32:00\", \"idle\": 120, \"game\": 0}\n",
+    "log/claude-2026-12.jsonl": "{\"t\": \"2026-12-10T15:30:00\", \"k\": \"p\"}\n"
+   },
+   "input": {
+    "now": "2026-12-10T19:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-10T13:00",
+      "2026-12-10T15:30"
+     ],
+     [
+      "2026-12-10T15:31",
+      "2026-12-10T18:30"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-10T15:31",
+      "end": "2026-12-10T18:30",
+      "piece_start": "2026-12-10T15:31",
+      "piece_end": "2026-12-10T18:30",
+      "too_long": false
+     },
+     {
+      "start": "2026-12-10T13:00",
+      "end": "2026-12-10T15:30",
+      "piece_start": "2026-12-10T13:00",
+      "piece_end": "2026-12-10T15:30",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "プロンプトで区切った片方が短ければ、長いほうだけ",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-10T13:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T18:32:00\", \"idle\": 120, \"game\": 0}\n",
+    "log/claude-2026-12.jsonl": "{\"t\": \"2026-12-10T14:00:00\", \"k\": \"p\"}\n"
+   },
+   "input": {
+    "now": "2026-12-10T19:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-10T13:00",
+      "2026-12-10T14:00"
+     ],
+     [
+      "2026-12-10T14:01",
+      "2026-12-10T18:30"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-10T14:01",
+      "end": "2026-12-10T18:30",
+      "piece_start": "2026-12-10T14:01",
+      "piece_end": "2026-12-10T18:30",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "プロンプト以外の Claude の記録では区切らない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-10T13:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T18:32:00\", \"idle\": 120, \"game\": 0}\n",
+    "log/claude-2026-12.jsonl": "{\"t\": \"2026-12-10T15:30:00\", \"k\": \"s\"}\n"
+   },
+   "input": {
+    "now": "2026-12-10T19:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-10T13:00",
+      "2026-12-10T18:30"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-10T13:00",
+      "end": "2026-12-10T18:30",
+      "piece_start": "2026-12-10T13:00",
+      "piece_end": "2026-12-10T18:30",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "no_sleep の時間帯で区切る",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "no_sleep": [
+      {
+       "date": "2026-12-09",
+       "from": "10:00",
+       "to": "11:00",
+       "label": "訪問"
+      }
+     ]
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T07:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T15:02:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2026-12-09T16:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T07:00",
+      "2026-12-09T10:00"
+     ],
+     [
+      "2026-12-09T11:00",
+      "2026-12-09T15:00"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T11:00",
+      "end": "2026-12-09T15:00",
+      "piece_start": "2026-12-09T11:00",
+      "piece_end": "2026-12-09T15:00",
+      "too_long": false
+     },
+     {
+      "start": "2026-12-09T07:00",
+      "end": "2026-12-09T10:00",
+      "piece_start": "2026-12-09T07:00",
+      "piece_end": "2026-12-09T10:00",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-08"
+    }
+   }
+  },
+  {
+   "name": "乗務の外出: 行ってきます〜ただいま は候補にしない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "thu"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-10T15:40:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T15:45:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T15:50:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-11T08:07:00\", \"idle\": 120, \"game\": 0}\n",
+    "state.json": {
+     "confirm_since": "2026-12-01",
+     "shifts": {
+      "2026-12-10": {
+       "status": "worked",
+       "at": "2026-12-10T16:10",
+       "kitaku": "2026-12-11T08:00"
+      }
+     }
+    },
+    "events.log": "2026-12-10T16:10\t2026-12-10\tworked\tshuppatsu\n2026-12-11T08:00\t2026-12-10\tkitaku\tclaude 2026-12-11T08:00\n"
+   },
+   "input": {
+    "now": "2026-12-11T09:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-10T15:50",
+      "2026-12-10T16:10"
+     ],
+     [
+      "2026-12-11T08:00",
+      "2026-12-11T08:05"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-01",
+     "shifts": {
+      "2026-12-10": {
+       "status": "worked",
+       "at": "2026-12-10T16:10",
+       "kitaku": "2026-12-11T08:00"
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "乗務の外出: ただいま が無ければ翌朝の shift_end_earliest まで",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "thu"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-10T12:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-11T09:32:00\", \"idle\": 120, \"game\": 0}\n",
+    "state.json": {
+     "confirm_since": "2026-12-01",
+     "shifts": {
+      "2026-12-10": {
+       "status": "worked",
+       "at": "2026-12-10T16:10"
+      }
+     }
+    },
+    "events.log": "2026-12-10T16:10\t2026-12-10\tworked\tshuppatsu\n"
+   },
+   "input": {
+    "now": "2026-12-11T10:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-10T12:00",
+      "2026-12-10T16:10"
+     ],
+     [
+      "2026-12-11T07:00",
+      "2026-12-11T09:30"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-11T07:00",
+      "end": "2026-12-11T09:30",
+      "piece_start": "2026-12-11T07:00",
+      "piece_end": "2026-12-11T09:30",
+      "too_long": false
+     },
+     {
+      "start": "2026-12-10T12:00",
+      "end": "2026-12-10T16:10",
+      "piece_start": "2026-12-10T12:00",
+      "piece_end": "2026-12-10T16:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-01",
+     "shifts": {
+      "2026-12-10": {
+       "status": "worked",
+       "at": "2026-12-10T16:10"
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "乗務の外出: 乗務日に紐づかない ただいま（free-day）も帰宅に使う",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "thu"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-10T12:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-11T09:32:00\", \"idle\": 120, \"game\": 0}\n",
+    "state.json": {
+     "confirm_since": "2026-12-01",
+     "shifts": {
+      "2026-12-10": {
+       "status": "worked",
+       "at": "2026-12-10T16:10"
+      }
+     }
+    },
+    "events.log": "2026-12-10T16:10\t2026-12-10\tworked\tshuppatsu\n2026-12-11T06:30\t-\tkitaku\tfree-day\n"
+   },
+   "input": {
+    "now": "2026-12-11T10:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-10T12:00",
+      "2026-12-10T16:10"
+     ],
+     [
+      "2026-12-11T06:30",
+      "2026-12-11T09:30"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-11T06:30",
+      "end": "2026-12-11T09:30",
+      "piece_start": "2026-12-11T06:30",
+      "piece_end": "2026-12-11T09:30",
+      "too_long": false
+     },
+     {
+      "start": "2026-12-10T12:00",
+      "end": "2026-12-10T16:10",
+      "piece_start": "2026-12-10T12:00",
+      "piece_end": "2026-12-10T16:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-01",
+     "shifts": {
+      "2026-12-10": {
+       "status": "worked",
+       "at": "2026-12-10T16:10"
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "乗務の外出: 事後報告の 出た は出発の時刻が分からないので出発目安から",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "thu"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-10T12:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-11T09:32:00\", \"idle\": 120, \"game\": 0}\n",
+    "state.json": {
+     "confirm_since": "2026-12-01",
+     "shifts": {
+      "2026-12-10": {
+       "status": "worked",
+       "at": "2026-12-11T09:40"
+      }
+     }
+    },
+    "events.log": "2026-12-11T09:40\t2026-12-10\tworked\tlate claude\n"
+   },
+   "input": {
+    "now": "2026-12-11T10:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-10T12:00",
+      "2026-12-10T16:00"
+     ],
+     [
+      "2026-12-11T07:00",
+      "2026-12-11T09:30"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-11T07:00",
+      "end": "2026-12-11T09:30",
+      "piece_start": "2026-12-11T07:00",
+      "piece_end": "2026-12-11T09:30",
+      "too_long": false
+     },
+     {
+      "start": "2026-12-10T12:00",
+      "end": "2026-12-10T16:00",
+      "piece_start": "2026-12-10T12:00",
+      "piece_end": "2026-12-10T16:00",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-01",
+     "shifts": {
+      "2026-12-10": {
+       "status": "worked",
+       "at": "2026-12-11T09:40"
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "乗務の外出: 本人の確認が無い乗務は 出発目安〜翌朝",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "thu"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-10T12:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-11T09:32:00\", \"idle\": 120, \"game\": 0}\n",
+    "state.json": {
+     "confirm_since": "2026-12-01"
+    }
+   },
+   "input": {
+    "now": "2026-12-11T10:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-10T12:00",
+      "2026-12-10T16:00"
+     ],
+     [
+      "2026-12-11T07:00",
+      "2026-12-11T09:30"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-11T07:00",
+      "end": "2026-12-11T09:30",
+      "piece_start": "2026-12-11T07:00",
+      "piece_end": "2026-12-11T09:30",
+      "too_long": false
+     },
+     {
+      "start": "2026-12-10T12:00",
+      "end": "2026-12-10T16:00",
+      "piece_start": "2026-12-10T12:00",
+      "piece_end": "2026-12-10T16:00",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-01"
+    }
+   }
+  },
+  {
+   "name": "休みの記録がある乗務は外出にしない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "thu"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-10T12:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-11T09:32:00\", \"idle\": 120, \"game\": 0}\n",
+    "state.json": {
+     "confirm_since": "2026-12-01",
+     "shifts": {
+      "2026-12-10": {
+       "status": "yasumi",
+       "at": "2026-12-10T11:00"
+      }
+     }
+    }
+   },
+   "input": {
+    "now": "2026-12-11T10:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-10T12:00",
+      "2026-12-11T09:30"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-10T12:00",
+      "end": "2026-12-11T09:30",
+      "piece_start": "2026-12-10T12:00",
+      "piece_end": "2026-12-11T09:30",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-01",
+     "shifts": {
+      "2026-12-10": {
+       "status": "yasumi",
+       "at": "2026-12-10T11:00"
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "まだ始まっていない乗務は外出にしない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "thu"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-10T12:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T16:47:00\", \"idle\": 120, \"game\": 0}\n",
+    "state.json": {
+     "confirm_since": "2026-12-01"
+    }
+   },
+   "input": {
+    "now": "2026-12-10T17:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-10T12:00",
+      "2026-12-10T16:45"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-10T12:00",
+      "end": "2026-12-10T16:45",
+      "piece_start": "2026-12-10T12:00",
+      "piece_end": "2026-12-10T16:45",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-01"
+    }
+   }
+  },
+  {
+   "name": "state.json が無ければ未確認の扱いを始めた日を書く（それより前の乗務は 出た 扱い）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "tue"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-08T12:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T09:32:00\", \"idle\": 120, \"game\": 0}\n{\"t\": \"2026-12-11T08:00:00\", \"idle\": 0, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2026-12-11T09:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-08T12:00",
+      "2026-12-08T16:00"
+     ],
+     [
+      "2026-12-09T07:00",
+      "2026-12-09T09:30"
+     ],
+     [
+      "2026-12-09T09:30",
+      "2026-12-11T08:00"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T09:30",
+      "end": "2026-12-11T08:00",
+      "piece_start": "2026-12-09T09:30",
+      "piece_end": "2026-12-11T08:00",
+      "too_long": true
+     },
+     {
+      "start": "2026-12-09T07:00",
+      "end": "2026-12-09T09:30",
+      "piece_start": "2026-12-09T07:00",
+      "piece_end": "2026-12-09T09:30",
+      "too_long": false
+     },
+     {
+      "start": "2026-12-08T12:00",
+      "end": "2026-12-08T16:00",
+      "piece_start": "2026-12-08T12:00",
+      "piece_end": "2026-12-08T16:00",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-10"
+    }
+   }
+  },
+  {
+   "name": "記録を始める前の日は乗務扱いにしない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [
+      "thu"
+     ],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-11T00:30:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-11T09:02:00\", \"idle\": 120, \"game\": 0}\n",
+    "state.json": {
+     "confirm_since": "2026-12-01"
+    }
+   },
+   "input": {
+    "now": "2026-12-11T10:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-11T00:30",
+      "2026-12-11T09:00"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-11T00:30",
+      "end": "2026-12-11T09:00",
+      "piece_start": "2026-12-11T00:30",
+      "piece_end": "2026-12-11T09:00",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-01"
+    }
+   }
+  },
+  {
+   "name": "3 日つけっぱなしで触っていない: 24 時間を超える",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-06T22:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T22:02:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2026-12-09T23:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-06T22:00",
+      "2026-12-09T22:00"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-06T22:00",
+      "end": "2026-12-09T22:00",
+      "piece_start": "2026-12-06T22:00",
+      "piece_end": "2026-12-09T22:00",
+      "too_long": true
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-08"
+    }
+   }
+  },
+  {
+   "name": "最短の長さ（8 時間）に届かない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "min_hours": 8
+     }
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T07:10"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "大きすぎる最短の長さでも落ちない（候補は出ない）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "sleep_candidates": {
+      "min_hours": 1e+308
+     }
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T07:10"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "さかのぼる日数より前に終わった区間は出ない（読む範囲には入っている）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-10T01:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T05:02:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2026-12-18T12:00"
+   },
+   "expect": {
+    "pieces": [],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-17"
+    }
+   }
+  },
+  {
+   "name": "さかのぼる日数の始まりをまたぐ区間は出る",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-10T20:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-11T06:02:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2026-12-18T12:00"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-10T20:00",
+      "2026-12-11T06:00"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-10T20:00",
+      "end": "2026-12-11T06:00",
+      "piece_start": "2026-12-10T20:00",
+      "piece_end": "2026-12-11T06:00",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-17"
+    }
+   }
+  },
+  {
+   "name": "さかのぼる日数は保存期間まで",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40,
+     "retention": {
+      "days_keep": 60,
+      "log_keep_days": 3,
+      "events_keep_days": 365
+     }
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2026-12-14T12:00"
+   },
+   "expect": {
+    "pieces": [],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-13"
+    }
+   }
+  },
+  {
+   "name": "秒は分に切り捨てる。まだ触っていない終わりは最後の行まで",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:20:40\", \"idle\": 5, \"game\": 0}\n{\"t\": \"2026-12-10T07:10:50\", \"idle\": 28200, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:11:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T07:10"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "いまより後の行は読まない（1 行だけになり、無操作区間が無い）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T09:02:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "いまから 1 分以内の先の行は読むが、終わりはいままで",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:30:30\", \"idle\": 29430, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T07:30"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:30",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:30",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "答えの行が壊れていたら無視する",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-10T07:30\t-\tsleep_cand\tyes\n2026-12-10T07:30\t-\tsleep_cand\tno こわれた app\n2026-12-10T07:30\t-\tsleep_cand\tmaybe 2026-12-09T23:20/2026-12-10T07:10 app\n2026-12-10T07:30\t-\tsleep_cand\tno 2026-13-40T99:99/2026-12-10T07:10 app\n2026-12-10T07:30\t-\tsleep_cand\tno 2026-12-10T07:10/2026-12-09T23:20 app\n2026-12-10T07:30\t-\tsleep_cand\tno 2026-12-09/2026-12-10 app\n2026-12-10T07:30\t-\tsleep_cand\t\n2026-12-10T07:30\t-\tsleep_cand\tno 2026-12-09T23:20/2026-12-10T07:10\n2026-12-10T07:30\t-\tsleep_cand\tyes 2026-12-09T23:20/2026-12-10T07:10\n2026-12-10T07:30\t-\tsleep_cand\tno 2026-12-09T23:20:00/2026-12-10T07:10:00 app\n2026-12-10T07:30\t-\tsleep_cand\tno 2026-12-09T23:20/2026-12-10T07:10/x app\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T07:10"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "ちがう と答えたかけらは出ない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-10T07:30\t-\tsleep_cand\tno 2026-12-09T23:20/2026-12-10T07:10 app\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "睡眠にする と答えたかけらは出ない（記録を消した後でも）",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-10T07:30\t-\tsleep_cand\tyes 2026-12-09T23:20/2026-12-10T07:10 app\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "答えを取り消したかけらはまた出る",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-10T07:30\t-\tsleep_cand\tno 2026-12-09T23:20/2026-12-10T07:10 app\n2026-12-10T07:30\t-\tsleep_cand\tundo 2026-12-09T23:20/2026-12-10T07:10 app\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T07:10"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "取り消しは同じかけらの答えを 1 つだけ外す",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-10T07:30\t-\tsleep_cand\tno 2026-12-09T23:20/2026-12-10T07:10 app\n2026-12-10T07:30\t-\tsleep_cand\tno 2026-12-09T23:20/2026-12-10T07:10 app\n2026-12-10T07:30\t-\tsleep_cand\tundo 2026-12-09T23:20/2026-12-10T07:10 app\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "かけらの一部だけに重なる答えは、その分を引く",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-10T07:30\t-\tsleep_cand\tno 2026-12-10T03:00/2026-12-10T07:10 phone\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T03:00"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T03:00",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T03:00",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "関西弁の設定でも一覧は同じ",
+   "files": {
+    "shifts.json": {
+     "lang": "ja_kansai",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "now": "2026-12-10T07:30"
+   },
+   "expect": {
+    "pieces": [
+     [
+      "2026-12-09T23:20",
+      "2026-12-10T07:10"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  }
+ ],
+ "answers": [
+  {
+   "name": "睡眠にする: 寝た・起きた と答えの印の 3 行",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10（7時間50分）を睡眠として記録したよ。",
+      "added": [
+       [
+        "2026-12-09T23:20",
+        "neru"
+       ],
+       [
+        "2026-12-10T07:10",
+        "okita"
+       ]
+      ]
+     }
+    ],
+    "events": [
+     "2026-12-09T23:20\t-\tneru\tlate app",
+     "2026-12-10T07:10\t-\tokita\tlate app",
+     "2026-12-10T07:30\t-\tsleep_cand\tyes 2026-12-09T23:20/2026-12-10T07:10 app"
+    ],
+    "marks": [
+     [
+      "2026-12-09T23:20",
+      "neru"
+     ],
+     [
+      "2026-12-10T07:10",
+      "okita"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "睡眠にする: 前からある 寝た時刻だけ の記録は足さない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-09T23:30\t-\tneru\tfree-day\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ],
+      "start": "2026-12-09T23:30"
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": true,
+      "text": "12/09 23:30〜07:10（7時間40分）を睡眠として記録したよ。",
+      "added": [
+       [
+        "2026-12-10T07:10",
+        "okita"
+       ]
+      ]
+     }
+    ],
+    "events": [
+     "2026-12-09T23:30\t-\tneru\tfree-day",
+     "2026-12-10T07:10\t-\tokita\tlate app",
+     "2026-12-10T07:30\t-\tsleep_cand\tyes 2026-12-09T23:20/2026-12-10T07:10 app"
+    ],
+    "marks": [
+     [
+      "2026-12-09T23:30",
+      "neru"
+     ],
+     [
+      "2026-12-10T07:10",
+      "okita"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "睡眠にする: 時刻を直しても残りを候補に出さない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ],
+      "start": "2026-12-10T02:00",
+      "end": "2026-12-10T07:00"
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": true,
+      "text": "12/10 02:00〜07:00（5時間0分）を睡眠として記録したよ。",
+      "added": [
+       [
+        "2026-12-10T02:00",
+        "neru"
+       ],
+       [
+        "2026-12-10T07:00",
+        "okita"
+       ]
+      ]
+     }
+    ],
+    "events": [
+     "2026-12-10T02:00\t-\tneru\tlate app",
+     "2026-12-10T07:00\t-\tokita\tlate app",
+     "2026-12-10T07:30\t-\tsleep_cand\tyes 2026-12-09T23:20/2026-12-10T07:10 app"
+    ],
+    "marks": [
+     [
+      "2026-12-10T02:00",
+      "neru"
+     ],
+     [
+      "2026-12-10T07:00",
+      "okita"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "睡眠にする: 時刻の秒は切り捨てる",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ],
+      "start": "2026-12-10T02:00:59",
+      "end": "2026-12-10T07:00:30"
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": true,
+      "text": "12/10 02:00〜07:00（5時間0分）を睡眠として記録したよ。",
+      "added": [
+       [
+        "2026-12-10T02:00",
+        "neru"
+       ],
+       [
+        "2026-12-10T07:00",
+        "okita"
+       ]
+      ]
+     }
+    ],
+    "events": [
+     "2026-12-10T02:00\t-\tneru\tlate app",
+     "2026-12-10T07:00\t-\tokita\tlate app",
+     "2026-12-10T07:30\t-\tsleep_cand\tyes 2026-12-09T23:20/2026-12-10T07:10 app"
+    ],
+    "marks": [
+     [
+      "2026-12-10T02:00",
+      "neru"
+     ],
+     [
+      "2026-12-10T07:00",
+      "okita"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "睡眠にする: 前後の記録と重なって組にならなかったら、そう返す",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-10T00:30\t-\tneru\tfree-day\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": true,
+      "text": "12/09 23:20 に寝た、07:10 に起きた、で記録したよ。前後の記録と重なって、ひと続きの睡眠にはならなかった。",
+      "added": [
+       [
+        "2026-12-09T23:20",
+        "neru"
+       ],
+       [
+        "2026-12-10T07:10",
+        "okita"
+       ]
+      ]
+     }
+    ],
+    "events": [
+     "2026-12-10T00:30\t-\tneru\tfree-day",
+     "2026-12-09T23:20\t-\tneru\tlate app",
+     "2026-12-10T07:10\t-\tokita\tlate app",
+     "2026-12-10T07:30\t-\tsleep_cand\tyes 2026-12-09T23:20/2026-12-10T07:10 app"
+    ],
+    "marks": [
+     [
+      "2026-12-09T23:20",
+      "neru"
+     ],
+     [
+      "2026-12-10T00:30",
+      "neru"
+     ],
+     [
+      "2026-12-10T07:10",
+      "okita"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "睡眠にする: 断るとき（古いかけら・範囲の外・逆・長さ 0）は何も書かない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:11"
+      ],
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10"
+     },
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ],
+      "start": "2026-12-09T23:19"
+     },
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ],
+      "end": "2026-12-10T07:11"
+     },
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ],
+      "start": "2026-12-10T07:10",
+      "end": "2026-12-09T23:20"
+     },
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ],
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-09T23:20"
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": false,
+      "text": "候補が変わったよ。一覧を見直してね。",
+      "added": []
+     },
+     {
+      "ok": false,
+      "text": "時刻は 12/09 23:20〜07:10 の中で、寝た時刻を起きた時刻より前にしてね。",
+      "added": []
+     },
+     {
+      "ok": false,
+      "text": "時刻は 12/09 23:20〜07:10 の中で、寝た時刻を起きた時刻より前にしてね。",
+      "added": []
+     },
+     {
+      "ok": false,
+      "text": "時刻は 12/09 23:20〜07:10 の中で、寝た時刻を起きた時刻より前にしてね。",
+      "added": []
+     },
+     {
+      "ok": false,
+      "text": "時刻は 12/09 23:20〜07:10 の中で、寝た時刻を起きた時刻より前にしてね。",
+      "added": []
+     }
+    ],
+    "events": [],
+    "marks": [],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "睡眠にする: 24 時間を超えるかけらは時刻を直すと記録できる。そのあとは古いかけら",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-06T22:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T22:02:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-09T23:00",
+      "piece": [
+       "2026-12-06T22:00",
+       "2026-12-09T22:00"
+      ]
+     },
+     {
+      "op": "accept",
+      "now": "2026-12-09T23:00",
+      "piece": [
+       "2026-12-06T22:00",
+       "2026-12-09T22:00"
+      ],
+      "start": "2026-12-08T23:00",
+      "end": "2026-12-09T07:00"
+     },
+     {
+      "op": "accept",
+      "now": "2026-12-09T23:00",
+      "piece": [
+       "2026-12-06T22:00",
+       "2026-12-09T22:00"
+      ],
+      "end": "2026-12-07T22:00"
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": false,
+      "text": "24 時間を超える睡眠は記録できないよ。時刻を直してね。",
+      "added": []
+     },
+     {
+      "ok": true,
+      "text": "12/08 23:00〜07:00（8時間0分）を睡眠として記録したよ。",
+      "added": [
+       [
+        "2026-12-08T23:00",
+        "neru"
+       ],
+       [
+        "2026-12-09T07:00",
+        "okita"
+       ]
+      ]
+     },
+     {
+      "ok": false,
+      "text": "候補が変わったよ。一覧を見直してね。",
+      "added": []
+     }
+    ],
+    "events": [
+     "2026-12-08T23:00\t-\tneru\tlate app",
+     "2026-12-09T07:00\t-\tokita\tlate app",
+     "2026-12-09T23:00\t-\tsleep_cand\tyes 2026-12-06T22:00/2026-12-09T22:00 app"
+    ],
+    "marks": [
+     [
+      "2026-12-08T23:00",
+      "neru"
+     ],
+     [
+      "2026-12-09T07:00",
+      "okita"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-08"
+    }
+   }
+  },
+  {
+   "name": "睡眠にする: ちょうど 24 時間は記録できる",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-06T22:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T22:02:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-09T23:00",
+      "piece": [
+       "2026-12-06T22:00",
+       "2026-12-09T22:00"
+      ],
+      "end": "2026-12-07T22:00"
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": true,
+      "text": "12/06 22:00〜12/07 22:00（24時間0分）を睡眠として記録したよ。",
+      "added": [
+       [
+        "2026-12-06T22:00",
+        "neru"
+       ],
+       [
+        "2026-12-07T22:00",
+        "okita"
+       ]
+      ]
+     }
+    ],
+    "events": [
+     "2026-12-06T22:00\t-\tneru\tlate app",
+     "2026-12-07T22:00\t-\tokita\tlate app",
+     "2026-12-09T23:00\t-\tsleep_cand\tyes 2026-12-06T22:00/2026-12-09T22:00 app"
+    ],
+    "marks": [
+     [
+      "2026-12-06T22:00",
+      "neru"
+     ],
+     [
+      "2026-12-07T22:00",
+      "okita"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-08"
+    }
+   }
+  },
+  {
+   "name": "睡眠にする: 24 時間 1 分は断る",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-06T22:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T22:02:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-09T23:00",
+      "piece": [
+       "2026-12-06T22:00",
+       "2026-12-09T22:00"
+      ],
+      "end": "2026-12-07T22:01"
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": false,
+      "text": "24 時間を超える睡眠は記録できないよ。時刻を直してね。",
+      "added": []
+     }
+    ],
+    "events": [],
+    "marks": [],
+    "candidates": [
+     {
+      "start": "2026-12-06T22:00",
+      "end": "2026-12-09T22:00",
+      "piece_start": "2026-12-06T22:00",
+      "piece_end": "2026-12-09T22:00",
+      "too_long": true
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-08"
+    }
+   }
+  },
+  {
+   "name": "睡眠にする: 二度押しは 2 回目を断る",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     },
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10（7時間50分）を睡眠として記録したよ。",
+      "added": [
+       [
+        "2026-12-09T23:20",
+        "neru"
+       ],
+       [
+        "2026-12-10T07:10",
+        "okita"
+       ]
+      ]
+     },
+     {
+      "ok": false,
+      "text": "候補が変わったよ。一覧を見直してね。",
+      "added": []
+     }
+    ],
+    "events": [
+     "2026-12-09T23:20\t-\tneru\tlate app",
+     "2026-12-10T07:10\t-\tokita\tlate app",
+     "2026-12-10T07:30\t-\tsleep_cand\tyes 2026-12-09T23:20/2026-12-10T07:10 app"
+    ],
+    "marks": [
+     [
+      "2026-12-09T23:20",
+      "neru"
+     ],
+     [
+      "2026-12-10T07:10",
+      "okita"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "ちがう → もう一度は断る → 取り消す → もう一度の取り消しは断る",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "dismiss",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     },
+     {
+      "op": "dismiss",
+      "now": "2026-12-10T07:31",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     },
+     {
+      "op": "undo",
+      "now": "2026-12-10T07:32",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     },
+     {
+      "op": "undo",
+      "now": "2026-12-10T07:33",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10 は睡眠にしない、で覚えたよ。"
+     },
+     {
+      "ok": false,
+      "text": "候補が変わったよ。一覧を見直してね。"
+     },
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10 の答えを取り消したよ。"
+     },
+     {
+      "ok": false,
+      "text": "取り消す答えが無いよ。"
+     }
+    ],
+    "events": [
+     "2026-12-10T07:30\t-\tsleep_cand\tno 2026-12-09T23:20/2026-12-10T07:10 app",
+     "2026-12-10T07:32\t-\tsleep_cand\tundo 2026-12-09T23:20/2026-12-10T07:10 app"
+    ],
+    "marks": [],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "睡眠にする → 取り消す（足した記録を消す）→ もう一度 睡眠にする",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     },
+     {
+      "op": "undo",
+      "now": "2026-12-10T07:40",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     },
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:45",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10（7時間50分）を睡眠として記録したよ。",
+      "added": [
+       [
+        "2026-12-09T23:20",
+        "neru"
+       ],
+       [
+        "2026-12-10T07:10",
+        "okita"
+       ]
+      ]
+     },
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10 の答えを取り消したよ。"
+     },
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10（7時間50分）を睡眠として記録したよ。",
+      "added": [
+       [
+        "2026-12-09T23:20",
+        "neru"
+       ],
+       [
+        "2026-12-10T07:10",
+        "okita"
+       ]
+      ]
+     }
+    ],
+    "events": [
+     "2026-12-09T23:20\t-\tneru\tlate app",
+     "2026-12-10T07:10\t-\tokita\tlate app",
+     "2026-12-10T07:30\t-\tsleep_cand\tyes 2026-12-09T23:20/2026-12-10T07:10 app",
+     "2026-12-09T23:20\t-\tneru\tclear app",
+     "2026-12-10T07:10\t-\tokita\tclear app",
+     "2026-12-10T07:40\t-\tsleep_cand\tundo 2026-12-09T23:20/2026-12-10T07:10 app",
+     "2026-12-09T23:20\t-\tneru\tlate app",
+     "2026-12-10T07:10\t-\tokita\tlate app",
+     "2026-12-10T07:45\t-\tsleep_cand\tyes 2026-12-09T23:20/2026-12-10T07:10 app"
+    ],
+    "marks": [
+     [
+      "2026-12-09T23:20",
+      "neru"
+     ],
+     [
+      "2026-12-10T07:10",
+      "okita"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "取り消す: 前からあった記録は消さない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-09T23:30\t-\tneru\tfree-day\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ],
+      "start": "2026-12-09T23:30"
+     },
+     {
+      "op": "undo",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": true,
+      "text": "12/09 23:30〜07:10（7時間40分）を睡眠として記録したよ。",
+      "added": [
+       [
+        "2026-12-10T07:10",
+        "okita"
+       ]
+      ]
+     },
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10 の答えを取り消したよ。"
+     }
+    ],
+    "events": [
+     "2026-12-09T23:30\t-\tneru\tfree-day",
+     "2026-12-10T07:10\t-\tokita\tlate app",
+     "2026-12-10T07:30\t-\tsleep_cand\tyes 2026-12-09T23:20/2026-12-10T07:10 app",
+     "2026-12-10T07:10\t-\tokita\tclear app",
+     "2026-12-10T07:30\t-\tsleep_cand\tundo 2026-12-09T23:20/2026-12-10T07:10 app"
+    ],
+    "marks": [
+     [
+      "2026-12-09T23:30",
+      "neru"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:30",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "取り消す: 答えていないかけらは断る",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "undo",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": false,
+      "text": "取り消す答えが無いよ。"
+     }
+    ],
+    "events": [],
+    "marks": [],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "取り消す: かけらの外の時刻・寝た 起きた 以外は消さない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-08T22:00\t-\tneru\tfree-day\n2026-12-10T07:20\t-\tokita\tfree-day\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "dismiss",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     },
+     {
+      "op": "undo",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ],
+      "added": [
+       [
+        "2026-12-08T22:00",
+        "neru"
+       ],
+       [
+        "2026-12-10T07:20",
+        "okita"
+       ],
+       [
+        "2026-12-09T23:20",
+        "kitaku"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10 は睡眠にしない、で覚えたよ。"
+     },
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10 の答えを取り消したよ。"
+     }
+    ],
+    "events": [
+     "2026-12-08T22:00\t-\tneru\tfree-day",
+     "2026-12-10T07:20\t-\tokita\tfree-day",
+     "2026-12-10T07:30\t-\tsleep_cand\tno 2026-12-09T23:20/2026-12-10T07:10 app",
+     "2026-12-10T07:30\t-\tsleep_cand\tundo 2026-12-09T23:20/2026-12-10T07:10 app"
+    ],
+    "marks": [
+     [
+      "2026-12-08T22:00",
+      "neru"
+     ],
+     [
+      "2026-12-10T07:20",
+      "okita"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "取り消す: 記録に無い時刻は消さない",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     },
+     {
+      "op": "undo",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ],
+      "added": [
+       [
+        "2026-12-09T23:20",
+        "neru"
+       ],
+       [
+        "2026-12-10T03:00",
+        "okita"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10（7時間50分）を睡眠として記録したよ。",
+      "added": [
+       [
+        "2026-12-09T23:20",
+        "neru"
+       ],
+       [
+        "2026-12-10T07:10",
+        "okita"
+       ]
+      ]
+     },
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10 の答えを取り消したよ。"
+     }
+    ],
+    "events": [
+     "2026-12-09T23:20\t-\tneru\tlate app",
+     "2026-12-10T07:10\t-\tokita\tlate app",
+     "2026-12-10T07:30\t-\tsleep_cand\tyes 2026-12-09T23:20/2026-12-10T07:10 app",
+     "2026-12-09T23:20\t-\tneru\tclear app",
+     "2026-12-10T07:30\t-\tsleep_cand\tundo 2026-12-09T23:20/2026-12-10T07:10 app"
+    ],
+    "marks": [
+     [
+      "2026-12-10T07:10",
+      "okita"
+     ]
+    ],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "ちがう: 24 時間以上のかけらは返事の終わりにも日付を付ける",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-06T22:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T22:02:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "dismiss",
+      "now": "2026-12-09T23:00",
+      "piece": [
+       "2026-12-06T22:00",
+       "2026-12-09T22:00"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": true,
+      "text": "12/06 22:00〜12/09 22:00 は睡眠にしない、で覚えたよ。"
+     }
+    ],
+    "events": [
+     "2026-12-09T23:00\t-\tsleep_cand\tno 2026-12-06T22:00/2026-12-09T22:00 app"
+    ],
+    "marks": [],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-08"
+    }
+   }
+  },
+  {
+   "name": "ちがう: 古いかけらは断る",
+   "files": {
+    "shifts.json": {
+     "lang": "ja",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "dismiss",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:00"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": false,
+      "text": "候補が変わったよ。一覧を見直してね。"
+     }
+    ],
+    "events": [],
+    "marks": [],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "関西弁",
+   "files": {
+    "shifts.json": {
+     "lang": "ja_kansai",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-09T23:10:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:15:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T23:20:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-10T07:12:00\", \"idle\": 120, \"game\": 0}\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     },
+     {
+      "op": "undo",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     },
+     {
+      "op": "dismiss",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     },
+     {
+      "op": "dismiss",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     },
+     {
+      "op": "undo",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     },
+     {
+      "op": "undo",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ]
+     },
+     {
+      "op": "accept",
+      "now": "2026-12-10T07:30",
+      "piece": [
+       "2026-12-09T23:20",
+       "2026-12-10T07:10"
+      ],
+      "start": "2026-12-10T07:10",
+      "end": "2026-12-09T23:20"
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10（7時間50分）を睡眠として記録したで。",
+      "added": [
+       [
+        "2026-12-09T23:20",
+        "neru"
+       ],
+       [
+        "2026-12-10T07:10",
+        "okita"
+       ]
+      ]
+     },
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10 の答えを取り消したで。"
+     },
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10 は睡眠にせえへん、で覚えたで。"
+     },
+     {
+      "ok": false,
+      "text": "候補が変わったで。一覧を見直してな。"
+     },
+     {
+      "ok": true,
+      "text": "12/09 23:20〜07:10 の答えを取り消したで。"
+     },
+     {
+      "ok": false,
+      "text": "取り消す答えが無いで。"
+     },
+     {
+      "ok": false,
+      "text": "時刻は 12/09 23:20〜07:10 の中で、寝た時刻を起きた時刻より前にしてな。",
+      "added": []
+     }
+    ],
+    "events": [
+     "2026-12-09T23:20\t-\tneru\tlate app",
+     "2026-12-10T07:10\t-\tokita\tlate app",
+     "2026-12-10T07:30\t-\tsleep_cand\tyes 2026-12-09T23:20/2026-12-10T07:10 app",
+     "2026-12-09T23:20\t-\tneru\tclear app",
+     "2026-12-10T07:10\t-\tokita\tclear app",
+     "2026-12-10T07:30\t-\tsleep_cand\tundo 2026-12-09T23:20/2026-12-10T07:10 app",
+     "2026-12-10T07:30\t-\tsleep_cand\tno 2026-12-09T23:20/2026-12-10T07:10 app",
+     "2026-12-10T07:30\t-\tsleep_cand\tundo 2026-12-09T23:20/2026-12-10T07:10 app"
+    ],
+    "marks": [],
+    "candidates": [
+     {
+      "start": "2026-12-09T23:20",
+      "end": "2026-12-10T07:10",
+      "piece_start": "2026-12-09T23:20",
+      "piece_end": "2026-12-10T07:10",
+      "too_long": false
+     }
+    ],
+    "state": {
+     "confirm_since": "2026-12-09"
+    }
+   }
+  },
+  {
+   "name": "関西弁: 24 時間を超える・組にならなかった",
+   "files": {
+    "shifts.json": {
+     "lang": "ja_kansai",
+     "work_weekdays": [],
+     "start_target": "17:00",
+     "start_latest": "17:30",
+     "prep_minutes": 60,
+     "sleep_target_hours": 8,
+     "sleep_min_hours": 6,
+     "lastcall_minutes": 40
+    },
+    "log/pc-2026-12.jsonl": "{\"t\": \"2026-12-06T22:00:00\", \"idle\": 0, \"game\": 0}\n{\"t\": \"2026-12-09T22:02:00\", \"idle\": 120, \"game\": 0}\n",
+    "events.log": "2026-12-08T23:30\t-\tneru\tfree-day\n"
+   },
+   "input": {
+    "steps": [
+     {
+      "op": "accept",
+      "now": "2026-12-09T23:00",
+      "piece": [
+       "2026-12-06T22:00",
+       "2026-12-09T22:00"
+      ]
+     },
+     {
+      "op": "accept",
+      "now": "2026-12-09T23:00",
+      "piece": [
+       "2026-12-06T22:00",
+       "2026-12-09T22:00"
+      ],
+      "start": "2026-12-08T23:00",
+      "end": "2026-12-09T07:00"
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "ok": false,
+      "text": "24 時間を超える睡眠は記録でけへんで。時刻を直してな。",
+      "added": []
+     },
+     {
+      "ok": true,
+      "text": "12/08 23:00 に寝た、07:00 に起きた、で記録したで。前後の記録と重なって、ひと続きの睡眠にはならへんかった。",
+      "added": [
+       [
+        "2026-12-08T23:00",
+        "neru"
+       ],
+       [
+        "2026-12-09T07:00",
+        "okita"
+       ]
+      ]
+     }
+    ],
+    "events": [
+     "2026-12-08T23:30\t-\tneru\tfree-day",
+     "2026-12-08T23:00\t-\tneru\tlate app",
+     "2026-12-09T07:00\t-\tokita\tlate app",
+     "2026-12-09T23:00\t-\tsleep_cand\tyes 2026-12-06T22:00/2026-12-09T22:00 app"
+    ],
+    "marks": [
+     [
+      "2026-12-08T23:00",
+      "neru"
+     ],
+     [
+      "2026-12-08T23:30",
+      "neru"
+     ],
+     [
+      "2026-12-09T07:00",
+      "okita"
+     ]
+    ],
+    "candidates": [],
+    "state": {
+     "confirm_since": "2026-12-08"
+    }
+   }
+  }
+ ]
+}

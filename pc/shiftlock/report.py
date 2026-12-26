@@ -7,46 +7,14 @@ from datetime import datetime, timedelta, date as Date
 from pathlib import Path
 
 from .attendance import absence_stats
-from .confirm import confirm_since
+from .confirm import away_intervals, shift_states
 from .phone import read_mood
-from .plan import no_sleep_intervals, Plan, plans
+from .plan import no_sleep_intervals, plans
 from .report_html import render_report
 from .sleeplog import sleep_marks, sleep_sessions
-from .store import departures, first_log_date, log_read, Store, TICK_MIN
+from .store import first_log_date, log_read, Store, TICK_MIN
 from .timeutil import at, _clamp_day, _subtract, WD_JA
-from .usage import game_idle_limit, pc_active
-
-
-def _in_any(t: datetime, intervals) -> bool:
-    return any(s <= t < e for s, e in intervals)
-
-
-def _gaps_from_ticks(ticks: list[dict], away=(), game_idle: timedelta | None = None) -> list[tuple[datetime, datetime]]:
-    """PC を触ってない区間（離席）。データ欠損（tick が来てない）で区間は打ち切る。
-    away（乗務の外出区間）の中はゲームが起動していても idle だけで見る。
-    game_idle: ゲーム中でも入力がこれだけ無ければ離席（None なら無制限）。tick と同じ判定（pc_active）。issue #24
-    reset は tick 間隔（この 5 分枠に入力があったか）。tick の idle_reset_minutes は連続稼働の起点を切る閾値で役割が違い、
-    区間の端は t − idle（最後の入力時刻）で遡るので、ここを 20 分にしても離席区間は変わらない。"""
-    hole = timedelta(minutes=TICK_MIN * 3)
-    reset = timedelta(seconds=TICK_MIN * 60)
-    gaps, cur, prev = [], None, None
-    for r in ticks:
-        t, idle = r["_t"], timedelta(seconds=int(r.get("idle", 0)))
-        game = bool(r.get("game")) and not _in_any(t, away)
-        if prev is not None and t - prev > hole and cur is not None:
-            gaps.append((cur, prev))
-            cur = None
-        if pc_active(idle, game, reset, game_idle):
-            if cur is not None:
-                end = t if game else t - idle
-                gaps.append((cur, max(cur, end)))
-                cur = None
-        elif cur is None:
-            cur = t - idle
-        prev = t
-    if cur is not None and prev is not None:
-        gaps.append((cur, prev))
-    return gaps
+from .usage import game_idle_limit, _gaps_from_ticks, _in_any, pc_active
 
 
 def closing_period(day: Date, closing) -> tuple[Date, Date]:
@@ -118,12 +86,7 @@ def build_report(cfg: dict, store: Store, now: datetime, days: int = 28,
     # 記録を始める前の日は「出た／休んだ」がわからんので乗務扱いにしない（勝手に出勤実績を作らない）
     plan_by_day = {p.day: p for p in plans(cfg, end_day, back=days + 2, fwd=0)
                    if since is not None and Date.fromisoformat(p.day) >= since}
-    omw = bool(cfg.get("confirm", {}).get("okita_means_worked", True))
-    csince = confirm_since(store, now).isoformat()
     yasumi_note: dict = {}   # (乗務日, 行の時刻) → yasumi 行のメモ。state の at と突き合わせる（あとの okita 行・『今のなし』に左右されへん）
-    # 『行ってきます』の (乗務日, at) と『ただいま』の時刻の履歴。state の at と突き合わせる（取り消し・再記録に左右されへん）。
-    # tick の shift_away と同じ読み方（store.departures）
-    shuppatsu_at, kitaku_hist = departures(store)
     if store.p("events.log").exists():
         for line in store.p("events.log").read_text(encoding="utf-8").splitlines():
             parts = line.split("\t")
@@ -133,34 +96,9 @@ def build_report(cfg: dict, store: Store, now: datetime, days: int = 28,
             if parts[2] == "yasumi":
                 yasumi_note[(parts[1], parts[0])] = memo
 
-    def shift_state(d: str, p: Plan) -> str:
-        st_ = status.get(d, {}).get("status")
-        if st_ == "yasumi":
-            return "yasumi"
-        if p.start_latest > now:
-            return "planned"
-        if st_ == "worked" or (st_ == "okita" and omw) or d < csince:
-            return "worked"
-        return "unconfirmed"   # 本人の確認が無い日（出た前提で外出を除外する。表示は「出?」）
-    states = {d: shift_state(d, p) for d, p in plan_by_day.items()}
-    worked = {d for d, s in states.items() if s in ("worked", "unconfirmed")}
-    # 乗務で家にいない時間は離席から除外。出発は『行ってきます』の時刻（無ければ出発目安）、
-    # 帰宅は『ただいま』の記録（出発後 24 時間以内の最初のもの。無ければ翌朝 shift_end_earliest）
-    kitaku_hist |= {v["kitaku"] for v in status.values() if v.get("kitaku")}
-    kitakus = sorted(datetime.fromisoformat(k) for k in kitaku_hist)
-    away = []
-    for d in worked:
-        p = plan_by_day[d]
-        st_ = status.get(d, {})
-        dep = p.depart_target
-        if st_.get("status") == "worked" and st_.get("at") and (d, st_["at"]) in shuppatsu_at:
-            dep = datetime.fromisoformat(st_["at"])
-        home = at(Date.fromisoformat(d) + timedelta(days=1), shift_end)
-        for k in kitakus:
-            if dep < k <= dep + timedelta(hours=24):
-                home = k
-                break
-        away.append((dep, home))
+    # 乗務の状態（出た／休み／予定／未確認）と、乗務で家にいない時間（離席から除外する）。睡眠の候補と同じ計算（confirm）
+    states = shift_states(cfg, store, now, plan_by_day)
+    away = away_intervals(cfg, store, plan_by_day, states)
 
     metered = _app_seconds(log_read(store, "app", t0 - timedelta(days=1), t1), away)
     game_idle = game_idle_limit(cfg)
